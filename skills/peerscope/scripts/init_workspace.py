@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Create or resume a peerscope workspace and open a new round.
+
+Usage:
+  init_workspace.py <workspace_root> --stage {0,1,2,3,G} --name <product> [--tier quick|standard|deep] [--date YYYYMMDD]
+
+Stage G is the growth overlay: it opens a -sG round with 04-growth.md and does
+not change the main stage.
+
+<workspace_root> is the directory that will hold state.json (default convention:
+<project>/docs/peerscope, or ~/peerscope/<product> before a repo exists).
+Existing state.json is never overwritten; only the stage and round index are updated.
+"""
+import argparse
+import datetime as dt
+import json
+import pathlib
+import shutil
+import sys
+
+ASSETS = pathlib.Path(__file__).resolve().parent.parent / "assets"
+
+PREMISE_TEMPLATE = {
+    "product": "",
+    "from_scratch": None,
+    "baseline": "",
+    "scope": "",
+    "out_of_scope": "",
+    "intent": "",
+    "known_peers": [],
+    "resources": "",
+    "confirmed": False,
+    "confirmed_by": "",  # "user" only when the user actually confirmed; "assumed" when proceeding on assumptions
+}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("root")
+    ap.add_argument("--stage", choices=["0", "1", "2", "3", "G"], required=True)
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--tier", choices=["quick", "standard", "deep"], default="standard")
+    ap.add_argument("--plan", action="store_true", help="plan round: only 00-README is created (no empty 01-03 templates)")
+    ap.add_argument("--date", default=dt.date.today().strftime("%Y%m%d"))
+    a = ap.parse_args()
+
+    root = pathlib.Path(a.root).expanduser().resolve()
+    (root / "competitors").mkdir(parents=True, exist_ok=True)
+    state_path = root / "state.json"
+    if state_path.exists():
+        state = json.loads(state_path.read_text())
+        resumed = True
+    else:
+        state = {
+            "name": a.name,
+            "premise": dict(PREMISE_TEMPLATE, product=a.name),
+            "peers": [],
+            "rubric": {"version": 1, "dimensions": []},
+            "rules": [],
+            "available_skills": [],
+            "rounds": [],
+        }
+        resumed = False
+
+    round_id = f"{a.date}-s{a.stage}"
+    rdir = root / "rounds" / round_id
+    for sub in ("eval", "evidence"):
+        (rdir / sub).mkdir(parents=True, exist_ok=True)
+
+    if a.tier == "quick" or a.plan:
+        seeds = {}
+    elif a.stage == "G":
+        seeds = {"04-growth.md": ASSETS / "report-growth.md"}
+    else:
+        seeds = {"01-competitor-research.md": ASSETS / "report-research.md"}
+        if a.stage != "0" and a.tier == "deep":  # stage 0: no product yet; standard: ledger only on request
+            seeds["03-catchup-ledger.md"] = ASSETS / "catchup-ledger.md"
+    for name, src in seeds.items():
+        dst = rdir / name
+        if not dst.exists():
+            shutil.copy(src, dst)
+    for name in ("00-README.md",) if a.stage == "G" or a.tier == "quick" or a.plan else ("00-README.md", "02-my-plan.md"):
+        dst = rdir / name
+        if not dst.exists():
+            dst.write_text(f"# {a.name} — {name[3:-3]} — {round_id}\n")
+
+    if a.stage != "G":
+        state["stage"] = int(a.stage)
+    state.setdefault("tiers", {})[round_id] = a.tier
+    if round_id not in state["rounds"]:
+        state["rounds"].append(round_id)
+    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
+
+    prev = [r for r in state["rounds"] if r != round_id]
+    print(json.dumps({
+        "workspace": str(root),
+        "round": str(rdir),
+        "resumed": resumed,
+        "previous_rounds": prev,
+        "premise_confirmed": state["premise"].get("confirmed", False),
+        "peers": len(state["peers"]),
+        "tier": a.tier,
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

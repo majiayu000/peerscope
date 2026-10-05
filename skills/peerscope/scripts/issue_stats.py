@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""GitHub issue health for one repo via the `gh` CLI.
+
+Usage: issue_stats.py <owner/repo> [--days 180] [--limit 1000]
+
+Prints JSON: open/closed counts, median first-response hours (sampled),
+median time-to-close days, stale share (open & no update in 90d),
+bug/feature label share, and top-reacted open issues (pain candidates).
+"""
+import argparse
+import datetime as dt
+import json
+import statistics
+import subprocess
+import sys
+
+
+def gh(args):
+    out = subprocess.run(["gh", *args], capture_output=True, text=True)
+    if out.returncode != 0:
+        raise SystemExit(out.stderr.strip() or f"gh {' '.join(args)} failed")
+    return json.loads(out.stdout or "null")
+
+
+def ts(s):
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("repo")
+    ap.add_argument("--days", type=int, default=180)
+    ap.add_argument("--limit", type=int, default=1000)
+    ap.add_argument("--sample-comments", type=int, default=30)
+    a = ap.parse_args()
+
+    now = dt.datetime.now(dt.timezone.utc)
+    since = (now - dt.timedelta(days=a.days)).date().isoformat()
+    fields = "number,title,state,createdAt,closedAt,updatedAt,labels,reactionGroups,url,comments"
+    issues = gh(["issue", "list", "-R", a.repo, "--state", "all", "--limit", str(a.limit),
+                 "--search", f"created:>={since}", "--json", fields])
+
+    closed = [i for i in issues if i["state"] == "CLOSED" and i.get("closedAt")]
+    open_ = [i for i in issues if i["state"] == "OPEN"]
+    ttc = [(ts(i["closedAt"]) - ts(i["createdAt"])).total_seconds() / 86400 for i in closed]
+    stale = [i for i in open_ if (now - ts(i["updatedAt"])).days >= 90]
+
+    def has(i, words):
+        names = " ".join(l["name"].lower() for l in i.get("labels", []))
+        return any(w in names for w in words)
+
+    first_resp = []
+    for i in issues[: a.sample_comments]:
+        cs = i.get("comments") or []
+        if cs:
+            first_resp.append((ts(cs[0]["createdAt"]) - ts(i["createdAt"])).total_seconds() / 3600)
+
+    def reactions(i):
+        return sum(g.get("users", {}).get("totalCount", 0) for g in i.get("reactionGroups") or [])
+
+    top = sorted(open_, key=reactions, reverse=True)[:10]
+    result = {
+        "repo": a.repo,
+        "window_days": a.days,
+        "fetched": len(issues),
+        "truncated": len(issues) >= a.limit,
+        "open": len(open_),
+        "closed": len(closed),
+        "median_days_to_close": round(statistics.median(ttc), 1) if ttc else None,
+        "median_hours_first_response_sampled": round(statistics.median(first_resp), 1) if first_resp else None,
+        "first_response_sample_size": len(first_resp),
+        "stale_open_share": round(len(stale) / len(open_), 3) if open_ else None,
+        "bug_share": round(sum(has(i, ["bug"]) for i in issues) / len(issues), 3) if issues else None,
+        "feature_share": round(sum(has(i, ["feature", "enhancement"]) for i in issues) / len(issues), 3) if issues else None,
+        "top_reacted_open": [{"n": i["number"], "title": i["title"], "reactions": reactions(i), "url": i["url"]} for i in top],
+        "collected_at": now.isoformat(timespec="seconds"),
+        "evidence_level": "E3",
+    }
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
