@@ -33,7 +33,24 @@ def now_iso() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
+def retry(fn, attempts: int = 3, base_delay: float = 1.5):
+    """Call fn(), retrying transient failures (timeouts, EOF, 5xx) with backoff."""
+    last = None
+    for i in range(attempts):
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001 - network errors come in many types
+            last = e
+            if i + 1 < attempts:
+                time.sleep(base_delay * (2 ** i))
+    raise last
+
+
 def fetch(url: str, data: bytes | None = None, headers: dict | None = None):
+    return retry(lambda: _fetch(url, data, headers))
+
+
+def _fetch(url: str, data: bytes | None = None, headers: dict | None = None):
     host = urllib.parse.urlsplit(url).netloc
     wait = 1.0 - (time.time() - _last_host.get(host, 0))
     if wait > 0:
@@ -45,10 +62,12 @@ def fetch(url: str, data: bytes | None = None, headers: dict | None = None):
 
 
 def gh(path: str, *extra):
-    out = subprocess.run(["gh", "api", path, *extra], capture_output=True, text=True)
-    if out.returncode != 0:
-        raise RuntimeError(out.stderr.strip()[:200])
-    return json.loads(out.stdout or "null")
+    def once():
+        out = subprocess.run(["gh", "api", path, *extra], capture_output=True, text=True)
+        if out.returncode != 0:
+            raise RuntimeError(out.stderr.strip()[:200])
+        return json.loads(out.stdout or "null")
+    return retry(once)
 
 
 def row(kind, name, metric, value, window, url, caveat=""):

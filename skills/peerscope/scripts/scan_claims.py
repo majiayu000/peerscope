@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""List strong-claim lines in a round's deliverables, as hints for the independent reviewer.
+
+Usage: scan_claims.py <round_dir>
+
+This is NOT a gate: it never fails and decides nothing. It only points the
+reviewer at sentences that claim superiority, popularity, completeness or causation,
+together with whatever evidence tag the line carries, so the reviewer can check
+whether the evidence really supports the wording. Negated lines ("不能说领先") are skipped.
+"""
+import pathlib
+import re
+import sys
+
+STRONG = re.compile(r"领先|优势|更快|更好|更强|胜出|超过|最强|全面|更受欢迎|用户更喜欢|更值|完整实现|已修复|因此火|导致")
+NEGATED = re.compile(r"不能说|不可验证|无法证明|没有证据|未证实|不能声称|未实测|暂不|不建议")
+TAG = re.compile(r"\[[ED][0-5]\]")
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print(__doc__)
+        return 0
+    rdir = pathlib.Path(sys.argv[1]).expanduser()
+    hits = 0
+    for f in sorted(rdir.rglob("*.md")):
+        if "evidence" in f.parts or "reviews" in f.parts:
+            continue
+        for i, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
+            if STRONG.search(line) and not NEGATED.search(line):
+                tags = ",".join(TAG.findall(line)) or "无标注"
+                print(f"{f.relative_to(rdir)}:{i}\t[{tags}]\t{line.strip()[:140]}")
+                hits += 1
+    print(f"\n{hits} 条强结论，交给独立审查逐条核对证据是否撑得住措辞。", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

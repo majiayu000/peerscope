@@ -106,6 +106,7 @@
 
 输入：种子产品 X（1–3 个）和一句品类描述 C。
 
+0. **先用网络搜索和 HN 找。** WebSearch `"{C}" tools 2026`、`{X} alternative`；HN Algolia `tags=show_hn` 加品类词。2026-10-06 的真实运行里，这两条找到了绝大多数玩家；GitHub 关键词搜索主要返回 awesome 列表这类噪音，只适合在已知名字后去确认仓库。
 1. **定义品类词表。** 从 X 的 README 和官网提取 3–6 个关键词，加上 GitHub topics（`gh api repos/{o}/{r}/topics`）和 HF tags。
 2. **GitHub topic 扫描。** 对每个 topic 运行 `search/repositories?q=topic:{t}+stars:>200+pushed:>{90天前}&sort=stars&per_page=30`，取前 10 个。标签：`OSS-直接竞品` 或 `OSS-相邻`。
 3. **“alternative” 反查。** GitHub 搜 `"{X} alternative" in:description,readme`；HN Algolia 搜 `"{X} alternative"` 和 `Show HN {C}`。标签：`OSS-挑战者`。
