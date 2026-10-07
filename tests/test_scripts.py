@@ -58,11 +58,11 @@ def test_growth_round_keeps_main_stage(tmp_path):
 def test_scan_claims_lists_strong_claims_and_never_fails(tmp_path):
     rd = tmp_path / "r"
     rd.mkdir()
-    (rd / "01-x.md").write_text("# t\n- 我们比竞品更快 2 倍 [E1]\n- 普通描述\n- 用户更喜欢我们\n- 不能说领先\n")
+    (rd / "01-x.md").write_text("# t\n- 我们比竞品更快 2 倍 [E1]\n- 普通描述\n- 用户更喜欢我们\n- 不能说领先\n- 所以没有对任何一家下“优势”的判定\n")
     r = run(S / "scan_claims.py", rd)
     assert r.returncode == 0
     assert "01-x.md:2" in r.stdout and "01-x.md:4" in r.stdout
-    assert "01-x.md:3" not in r.stdout
+    assert "01-x.md:3" not in r.stdout and "01-x.md:6" not in r.stdout
 
 
 def test_bench_summary_ratio(tmp_path):
