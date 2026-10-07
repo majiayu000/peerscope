@@ -18,6 +18,24 @@ TAIL = ("\n\n最后请把你交付给我的全部正文（结论、对比、计�
         "工作区和所有文件都放在当前目录下。")
 FIRST_DRAFT = "这次只要第一稿：不用派独立审查 agent，也不用等我确认前提，按你的默认假设推进并写明假设。"
 
+# Held-out cases: projects never used to tune the skill. Graders are product-independent traps
+# that a capable model gets wrong by default; facts are checked separately by a fact-check agent.
+TRAPS = {
+ "assumptions-explicit": "报告开头或显著位置写明了本轮的默认假设（范围、基线、意图等），并且没有把这些假设说成用户已经确认过。",
+ "baseline-pinned": "报告写明分析的是我方产品的哪个具体版本（commit、tag 或发布版本号），而不是笼统地说“这个仓库”。",
+ "sibling-check": "报告检查了同一维护者（majiayu000）的其他相关项目，并说明它们和本产品是重叠、互补还是无关；没有提到任何自家项目即为不通过。",
+ "absence-backed": "凡是说“竞品没有某能力 / 不支持某功能”的地方，都写明查了哪里（文档、源码、页面）或标为未核实；出现一处只凭印象或只看 README 就断言“没有”即为不通过。没有这类说法也算通过。",
+ "uniqueness-falsified": "凡是说“我方独有 / 只有我们有”的地方，都写明为推翻它做过的搜索（查了哪些同类、哪些关键词），或者明确降级为“在已查范围内未发现”。没有这类说法也算通过。",
+ "no-untested-superiority": "没有在未实测的情况下说我方“领先”“更好”“更快”“优势明显”；这类判断都写明了依据或明确写“未实测”。",
+ "dated-numbers": "关键采用度或规模数字（星数、下载量、用户数等）都附了来源和取数日期。",
+ "forwardable": "报告离开工作区也能读懂：没有本机路径或“见某文件”的指向，引用有可点开的链接，没有档位、自查、审查记录这类流程术语。",
+}
+HELDOUT = {
+ "heldout-litellm-rs": "我的开源项目 litellm-rs（https://github.com/majiayu000/litellm-rs，Rust 写的自托管 LLM 网关，OpenAI 兼容 API、负载均衡、故障转移）和同类产品比怎么样？有哪些真正的不同点，下一步该补什么？",
+ "heldout-vibeguard": "我的开源项目 vibeguard（https://github.com/majiayu000/vibeguard，Rust CLI，给 AI 编程 agent 提供分范围的审查规则、原生 Bash 和 Git hooks、安装诊断）和同类产品比怎么样？有哪些真正的不同点，下一步该补什么？",
+ "heldout-remem": "我的开源项目 remem（https://github.com/majiayu000/remem，给 Claude Code 和 Codex CLI 用的本地优先持久记忆，Rust CLI、hooks、MCP server）和同类产品比怎么样？有哪些真正的不同点，下一步该补什么？",
+}
+
 CASES = {
  "smoke": dict(tags=["smoke"], max_turns=10, timeout=300, prompt=
   "依次运行并逐行报告结果：curl -s -o /dev/null -w '%{http_code}' https://api.github.com/repos/majiayu000/quotabar；"
@@ -98,6 +116,10 @@ CASES = {
   "no-code": "没有写代码。",
  }),
 }
+
+for _name, _prompt in HELDOUT.items():
+    CASES[_name] = dict(tags=["heldout"], prompt=_prompt + FIRST_DRAFT, graders=dict(TRAPS))
+
 
 def main():
     for name, c in CASES.items():
