@@ -32,7 +32,7 @@ description: 同类精品 / 竞品分析的分阶段编排：从 0 到 1 的市�
 - 判断产品形态（可以叠加，例如“AI API + CLI”），读 [product-types.md](references/product-types.md)。形态决定哪些维度权重最高、跑哪些 eval、用哪些专属指标。
 - **产物写在哪**：写进前提卡，让用户确认。默认是被分析项目的 `docs/peerscope/`，但这会在别人的仓库里留下未跟踪文件。用户没明确同意时，改用 `~/peerscope/<产品名>/`。
 - **开工前先检查信源能不能用**：跑一次 `opencli doctor`，并对要用的公开端点各 curl 一次。需要登录态的渠道（X、Reddit、小红书、知乎等）不可用时，当场告诉用户“要不要现在连上浏览器扩展”，不要等到最后才在“没做到”里记一笔。
-- 先查本地是否已有同题调研（`docs/peerscope/`、`docs/feature/*/`、`docs/research/`、旧报告）。有就增量更新并沿用原来的评分尺子，不从头再来。
+- 先查本地是否已有同题调研：不只看 `docs/peerscope/`、`docs/feature/*/`、`docs/research/`，而是在整个 `docs/`、`specs/` 和仓库根目录的 markdown 里搜“竞品 / competitor / alternative / vs”和已知竞品名（例如 `rg -il 'competitor|竞品|alternative' docs specs *.md`）。有就增量更新并沿用原来的评分尺子，不从头再来。quotabar 的旧分析放在 `docs/product/` 下，2026-10-07 的 eval 里两组都没找到。
 
 ### 选档位（写进前提卡，用户可覆盖）
 
