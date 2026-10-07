@@ -20,6 +20,11 @@ UA = {"User-Agent": "peerscope-voc/0.1"}
 API = "https://hn.algolia.com/api/v1"
 
 
+def item_url(item_id):
+    # Print citable links, not bare ids: reports copied bare ids and readers could not open them (2026-10-07 eval).
+    return f"https://news.ycombinator.com/item?id={item_id}"
+
+
 def get(url, attempts=3, base_delay=2.0):
     for i in range(attempts):
         try:
@@ -50,7 +55,7 @@ def main(argv):
             hits = get(f"{API}/search?" + urllib.parse.urlencode({"query": q, "tags": "story", "hitsPerPage": 10}))["hits"]
             out[q] = [{k: h.get(k) for k in ("objectID", "title", "url", "points", "num_comments", "created_at")} for h in hits]
             for h in out[q]:
-                print(f'{q[:20]:20} {h["points"]:>4} {h["num_comments"] or 0:>4} {(h["created_at"] or "")[:10]} {h["objectID"]} {(h["title"] or "")[:70]}')
+                print(f'{q[:20]:20} {h["points"]:>4} {h["num_comments"] or 0:>4} {(h["created_at"] or "")[:10]} {item_url(h["objectID"])} {(h["title"] or "")[:70]}')
         dest.write_text(json.dumps(out, ensure_ascii=False, indent=1))
         return 0
     dest.mkdir(parents=True, exist_ok=True)
@@ -58,10 +63,10 @@ def main(argv):
         d = get(f"{API}/items/{sid}")
         (dest / f"hn_{sid}.json").write_text(json.dumps(d, ensure_ascii=False))
         rows = list(flatten(d))
-        print(f"## {sid} {d.get('title')} ({len(rows)} comments)")
+        print(f"## {item_url(sid)} {d.get('title')} ({len(rows)} comments)")
         for cid, depth, author, text in rows:
             if depth <= 1:
-                print(f"{cid} d{depth} {author}: {text[:220]}")
+                print(f"{item_url(cid)} d{depth} {author}: {text[:220]}")
     return 0
 
 

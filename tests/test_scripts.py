@@ -121,4 +121,5 @@ def test_hn_voc_flatten_and_usage():
     import hn_voc
     tree = {"children": [{"id": 1, "author": "a", "text": "<p>Hello &amp; bye</p>", "children": [{"id": 2, "author": "b", "text": "", "children": []}]}]}
     assert list(hn_voc.flatten(tree)) == [(1, 0, "a", "Hello & bye")]
+    assert hn_voc.item_url(40662121) == "https://news.ycombinator.com/item?id=40662121"
     assert run(S / "hn_voc.py").returncode == 2
