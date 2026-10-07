@@ -27,4 +27,4 @@
 
 **由此改的 skill：** 两组都没找到 quotabar 在 `docs/product/` 下的旧竞品分析，所以把“先查本地同题调研”扩到整个 `docs/`、`specs/` 和根目录 markdown（SKILL.md §0）。
 
-原始报告、盲评 key 和判分 JSON 都在会话的临时目录里，没有提交进仓库。
+原始报告、盲评 key 和判分 JSON 存在 `peerscope-workspace/iteration-5-accuracy/`，没有提交进仓库；可用 `python3 evals/aggregate.py <该目录>` 复算。
