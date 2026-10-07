@@ -34,6 +34,24 @@ tests/                     脚本单测
 ./install.sh
 ```
 
+## Eval（`claude plugin eval`）
+
+仓库本身是一个 plugin（`.claude-plugin/plugin.json`），用例在 `evals/cases/`，由 `evals/build_cases.py` 生成，改用例请改脚本后重新生成。
+
+- `smoke`：检查 eval 环境的网络、git、WebSearch 是否可用，先跑它。
+- `accuracy-*`：真实公开仓库（quotabar、biannianshi、harness），打分规则来自 2026-10-07 试用中独立审查找出的错误，衡量**第一稿的事实准确度**（不开审查循环）。产品会变，旧分数要先核对标准答案是否过期。
+- `process-*`：原来 skill-creator 格式的 4 个用例，衡量流程是否照做。
+
+需要已登录的 `claude` CLI（在自己的终端里运行）：
+
+```bash
+claude plugin eval . --tag smoke --ablation none --no-publish
+```
+
+```bash
+claude plugin eval . --tag accuracy --ablation with-without --runs 1 --allow-tools Bash WebSearch WebFetch --no-publish
+```
+
 ## 开发
 
 ```bash
