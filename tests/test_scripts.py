@@ -114,3 +114,11 @@ def test_build_report(tmp_path):
     page = (rd / "report.html").read_text()
     assert 'id="cmp"' in page and "report_assets/s1/a.png" in page
     assert '<span class="v v-tie">持平</span>' in page and '<span class="ev ev-E4">E4</span>' in page
+
+
+def test_hn_voc_flatten_and_usage():
+    sys.path.insert(0, str(S))
+    import hn_voc
+    tree = {"children": [{"id": 1, "author": "a", "text": "<p>Hello &amp; bye</p>", "children": [{"id": 2, "author": "b", "text": "", "children": []}]}]}
+    assert list(hn_voc.flatten(tree)) == [(1, 0, "a", "Hello & bye")]
+    assert run(S / "hn_voc.py").returncode == 2

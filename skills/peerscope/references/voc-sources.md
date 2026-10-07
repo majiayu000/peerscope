@@ -30,6 +30,8 @@
 | 即刻 | `opencli jike search/topic` | 需扩展 | 独立开发和 AI 创业圈，容易形成回音室 | AI 产品早期 |
 | 少数派 | `site:sspai.com <q>` | 未验证 | 编辑筛选过的内容 | 效率、Mac 工具 |
 
+采集 HN 用 `scripts/hn_voc.py`（带重试），不要每轮临时写脚本：临时脚本两次因为没有重试、shell 转义出错而丢数据。
+
 ## 抽样规则（写进 `evidence/voc-sample.md`）
 
 1. **固定 4 组查询**：
