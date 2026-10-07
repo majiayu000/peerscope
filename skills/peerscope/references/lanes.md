@@ -23,6 +23,7 @@ lane 之间不共享结论草稿，各自独立取证；主线程负责交叉复
 维度：<从 dimensions.md 挑出的项>
 取证要求：
   - 每条事实带 URL 和访问日期；源码引用写 repo@commit:path:line。
+  - 对外请求不带用户的邮箱、用户名或账号（包括 User-Agent）；需要 UA 时用 `peerscope-adoption/0.1`。
   - 标证据等级 E0–E5（见 evidence.md），搜不到就写“搜不到”，并区分“未公开”和“不存在”。
   - 至少做一次反向检索（缺点、不支持、alternative to）。
 产出：

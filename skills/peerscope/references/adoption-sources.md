@@ -2,6 +2,8 @@
 
 验证日期 2026-10-05（curl + 已登录 `gh` 实测）。大部分指标直接用 `scripts/adoption_stats.py <kind:name>... --snapshot <dir>` 取，它只调用下表里“已验证”的端点，每个数字都带 `source_url / window / caveat`。用 `--snapshot` 每轮存档，下一轮自动算增速；第三方仓库的 star 历史已拿不到，这是现在唯一可靠的增速口径。
 
+对外请求不带用户身份：crates.io 等要求 User-Agent 的接口，用通用工具名（如 `peerscope-adoption/0.1`），不要填用户邮箱。
+
 口径提醒：下载量包含 CI、镜像和依赖传递，不等于用户数。跨产品比较时要用同一口径，并写明窗口期。
 
 ## 0. 今天实测发现的三个大坑（会影响结论）
