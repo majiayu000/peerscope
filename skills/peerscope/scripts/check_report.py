@@ -34,12 +34,16 @@ BARE_SRC = re.compile(
 BARE_HN = re.compile(r"HN\s*(?:item\s*)?#?\s*(\d{6,})")
 REPO_PATH = re.compile(r"`(?![~/.$])[\w.-]+/[\w./-]*\.(rs|py|ts|tsx|js|go|md|toml|ya?ml|json|example)`")
 README_ONLY = re.compile(r"查过没有[^|]*(只看了官方说明|只看(了)? ?README|README 只|README 里没)")
+BARE_CHECKED = re.compile(r"查过没有\s*(（(读过|只看|官方|实际|本机|同机|装上)[^）]*）\s*)?(\||$)")
 MOVING_BRANCH = re.compile(r"github\.com/[\w.-]+/[\w.-]+/blob/(main|master|HEAD|develop|dev)/")
 JARGON = re.compile(
     r"(quick|standard|deep)\s*档|本轮档位|\blanes?\b|前提卡|confirmed_by|peerscope|scan_claims|check_report|"
     r"自查记录|审查 agent|E[0-5]\s*/\s*D[0-4]|证据轴|"
-    r"正文已(写|改|更新|删)|已(按.{0,12})?降级|结论已降级|已从.{0,12}(删除|删掉)|已更正"
+    r"正文已(写|改|更新|删)|已(按.{0,12})?降级|结论已降级|已从.{0,12}(删除|删掉)|已更正|"
+    r"must-match|skip-proposed|\bdifferentiate\b|\bparity\b"
 )
+EVIDENCE_CODE = re.compile(r"(?<![A-Za-z0-9])[ED][0-5](?![0-9A-Za-z])")
+LEGEND = re.compile(r"图例|证据等级[:：]")
 MD_LINK = re.compile(r"\[[^\]]*\]\([^)]*\)")
 INLINE_CODE = re.compile(r"`[^`]*`")
 
@@ -53,7 +57,7 @@ ABSENCE_OK = re.compile(
 )
 
 
-def scan_line(line: str) -> list[str]:
+def scan_line(line: str, has_legend: bool = True) -> list[str]:
     hits = []
     plain = MD_LINK.sub(lambda m: m.group(0).split("](")[0], line)  # keep link text, drop targets
     unlinked = MD_LINK.sub(" ", line)  # text that is not part of any link
@@ -72,8 +76,12 @@ def scan_line(line: str) -> list[str]:
             break
     if MOVING_BRANCH.search(line):
         hits.append("forwardable: GitHub 源码链接没固定到 commit")
+    if not has_legend and EVIDENCE_CODE.search(INLINE_CODE.sub(" ", unlinked)):
+        hits.append("forwardable: 证据等级代号（E3、D1）没有图例，转发正文改用白话")
     if JARGON.search(plain):
         hits.append("forwardable: 流程术语")
+    if BARE_CHECKED.search(line):
+        hits.append("absence: “查过没有”没写查了哪里（例如“src/ 和 docs/ 搜 `pre-push` 无结果”）")
     if README_ONLY.search(line):
         hits.append("absence: 只看 README 就判“查过没有”，改成“未查”或去查源码和文档")
     if ABSENCE.search(plain) and not ABSENCE_OK.search(line):
@@ -84,13 +92,15 @@ def scan_line(line: str) -> list[str]:
 def check_file(path: pathlib.Path, root: pathlib.Path) -> int:
     n = 0
     fenced = False
-    for i, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
+    text = path.read_text(errors="ignore")
+    has_legend = bool(LEGEND.search(text))
+    for i, line in enumerate(text.splitlines(), 1):
         if line.lstrip().startswith("```"):
             fenced = not fenced
             continue
         if fenced:
             continue
-        for h in scan_line(line):
+        for h in scan_line(line, has_legend):
             print(f"{path.relative_to(root) if path != root else path.name}:{i}\t{h}\t{line.strip()[:120]}")
             n += 1
     return n

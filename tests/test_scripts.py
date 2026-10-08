@@ -135,11 +135,14 @@ def test_check_report_flags_unforwardable_and_unbacked_absence(tmp_path):
         "两家都没有 dry-run（读过源码）。\n"
         "| 能力 | 查过没有（只看了官方说明） |\n"
         "边界见 `docs/gateway/budget.md`；依据 README#L57；更正：ECC 也拦，正文已改。\n"
+        "| 口碑 | HN 搜索 | D1 |\n"
+        "#### P2 以后再定（skip-proposed）\n"
+        "| 可嵌入库 | 有 | 查过没有 |\n"
     )
     r = run(S / "check_report.py", bad)
     assert r.returncode == 1
     for want in ("指向读者拿不到", "源码引用没有链接", "HN 编号", "本机路径", "没固定到 commit", "absence",
-                 "只看 README", "仓库内路径", "流程术语"):
+                 "只看 README", "仓库内路径", "流程术语", "证据等级代号", "没写查了哪里"):
         assert want in r.stdout, want
 
 
