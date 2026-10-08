@@ -133,10 +133,13 @@ def test_check_report_flags_unforwardable_and_unbacked_absence(tmp_path):
         "路径 /Users/x/peerscope/a.md\n"
         "[src](https://github.com/o/r/blob/main/src/a.rs#L3)\n"
         "两家都没有 dry-run（读过源码）。\n"
+        "| 能力 | 查过没有（只看了官方说明） |\n"
+        "边界见 `docs/gateway/budget.md`；依据 README#L57；更正：ECC 也拦，正文已改。\n"
     )
     r = run(S / "check_report.py", bad)
     assert r.returncode == 1
-    for want in ("指向读者拿不到", "源码引用没有链接", "HN 编号", "本机路径", "没固定到 commit", "absence"):
+    for want in ("指向读者拿不到", "源码引用没有链接", "HN 编号", "本机路径", "没固定到 commit", "absence",
+                 "只看 README", "仓库内路径", "流程术语"):
         assert want in r.stdout, want
 
 

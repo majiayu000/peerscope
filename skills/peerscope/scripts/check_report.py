@@ -25,14 +25,20 @@ LOCAL_PATH = re.compile(r"(?<![\w.])(/Users/|/home/|/private/|/tmp/|/var/folders
 UNREACHABLE = re.compile(
     r"随工作区|本轮工作区|工作区存档|工作区里|可以另行提供|另附|附件|"
     r"(?<![\w/])(evidence|reviews|rounds|eval|competitors)/|"
-    r"见\s*`?(?!0[0-4]-)[\w./-]+\.(md|json|csv|txt|html|py)\b"
+    r"见\s*`?(?!0[0-4]-)[\w./-]+\.(md|json|csv|txt|html|py)\b|见\s*`?(README|CHANGELOG|SECURITY|docs/)"
 )
-BARE_SRC = re.compile(r"`?\b[\w./-]+\.(rs|py|ts|tsx|js|go|java|kt|swift|c|cc|cpp|h|rb|toml|ya?ml|json|md)(#L\d+|:\d+|\s+L\d+)")
+BARE_SRC = re.compile(
+    r"`?\b[\w./-]+\.(rs|py|ts|tsx|js|go|java|kt|swift|c|cc|cpp|h|rb|toml|ya?ml|json|md)(#L\d+|:\d+|\s+L\d+)|"
+    r"\b(README|CHANGELOG|SECURITY|CONTRIBUTING|DOCS)\b(\.md)?\s*#?L\d+"
+)
 BARE_HN = re.compile(r"HN\s*(?:item\s*)?#?\s*(\d{6,})")
+REPO_PATH = re.compile(r"`(?![~/.$])[\w.-]+/[\w./-]*\.(rs|py|ts|tsx|js|go|md|toml|ya?ml|json|example)`")
+README_ONLY = re.compile(r"查过没有[^|]*(只看了官方说明|只看(了)? ?README|README 只|README 里没)")
 MOVING_BRANCH = re.compile(r"github\.com/[\w.-]+/[\w.-]+/blob/(main|master|HEAD|develop|dev)/")
 JARGON = re.compile(
     r"(quick|standard|deep)\s*档|本轮档位|\blanes?\b|前提卡|confirmed_by|peerscope|scan_claims|check_report|"
-    r"自查记录|审查 agent|E[0-5]\s*/\s*D[0-4]|证据轴"
+    r"自查记录|审查 agent|E[0-5]\s*/\s*D[0-4]|证据轴|"
+    r"正文已(写|改|更新|删)|已(按.{0,12})?降级|结论已降级|已从.{0,12}(删除|删掉)|已更正"
 )
 MD_LINK = re.compile(r"\[[^\]]*\]\([^)]*\)")
 INLINE_CODE = re.compile(r"`[^`]*`")
@@ -58,6 +64,8 @@ def scan_line(line: str) -> list[str]:
         hits.append("forwardable: 指向读者拿不到的文件")
     if BARE_SRC.search(unlinked):
         hits.append("forwardable: 源码引用没有链接（用 github.com/<o>/<r>/blob/<sha>/<path>#L<n>）")
+    if REPO_PATH.search(unlinked):
+        hits.append("forwardable: 仓库内路径没有链接（用固定 commit 的 GitHub 链接）")
     for m in BARE_HN.finditer(plain):
         if f"item?id={m.group(1)}" not in line:
             hits.append("forwardable: HN 编号没有链接（用 https://news.ycombinator.com/item?id=<id>）")
@@ -66,6 +74,8 @@ def scan_line(line: str) -> list[str]:
         hits.append("forwardable: GitHub 源码链接没固定到 commit")
     if JARGON.search(plain):
         hits.append("forwardable: 流程术语")
+    if README_ONLY.search(line):
+        hits.append("absence: 只看 README 就判“查过没有”，改成“未查”或去查源码和文档")
     if ABSENCE.search(plain) and not ABSENCE_OK.search(line):
         hits.append("absence: “没有 / 独有”没写查了哪里，也没标未核实")
     return hits
