@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Mechanical pre-delivery checks for a peerscope deliverable. Exit 1 if anything is flagged.
+
+Usage: check_report.py <file.md | round_dir>...
+
+Two checks, both cheap enough that the author runs them before every hand-off
+and fixes every hit (rephrase, link, or downgrade) instead of arguing with it:
+
+1. forwardable: the report must still make sense after it leaves the workspace.
+   Flags local paths, pointers to files the reader cannot open, bare source refs
+   (`foo.rs#L12` with no link), bare HN ids, GitHub source links on a moving
+   branch, and skill/process jargon.
+2. absence: every "competitors don't have it / only we have it" sentence must say
+   where it was checked (a link, the search done, "查过没有", "已查范围内") or be
+   marked unverified. "（读过源码）" alone does not say where.
+
+Lines inside fenced code blocks are skipped. Section references inside the same
+report ("见第二部分") are fine.
+"""
+import pathlib
+import re
+import sys
+
+LOCAL_PATH = re.compile(r"(?<![\w.])(/Users/|/home/|/private/|/tmp/|/var/folders/|~/peerscope|[A-Za-z]:\\\\)")
+UNREACHABLE = re.compile(
+    r"随工作区|本轮工作区|工作区存档|工作区里|可以另行提供|另附|附件|"
+    r"(?<![\w/])(evidence|reviews|rounds|eval|competitors)/|"
+    r"见\s*`?(?!0[0-4]-)[\w./-]+\.(md|json|csv|txt|html|py)\b"
+)
+BARE_SRC = re.compile(r"`?\b[\w./-]+\.(rs|py|ts|tsx|js|go|java|kt|swift|c|cc|cpp|h|rb|toml|ya?ml|json|md)(#L\d+|:\d+|\s+L\d+)")
+BARE_HN = re.compile(r"HN\s*(?:item\s*)?#?\s*(\d{6,})")
+MOVING_BRANCH = re.compile(r"github\.com/[\w.-]+/[\w.-]+/blob/(main|master|HEAD|develop|dev)/")
+JARGON = re.compile(
+    r"(quick|standard|deep)\s*档|本轮档位|\blanes?\b|前提卡|confirmed_by|peerscope|scan_claims|check_report|"
+    r"自查记录|审查 agent|E[0-5]\s*/\s*D[0-4]|证据轴"
+)
+MD_LINK = re.compile(r"\[[^\]]*\]\([^)]*\)")
+INLINE_CODE = re.compile(r"`[^`]*`")
+
+ABSENCE = re.compile(
+    r"都没有|均没有|都不支持|均不支持|没有一家|别家没有|别人没有|竞品没有|对手没有|同类(都)?没有|"
+    r"头部产品没有|只有我[们方]|我[们方]独有|独有|独家|唯一(一家|一个|的)"
+)
+ABSENCE_OK = re.compile(
+    r"https?://|#L\d|搜(了|过|索)?|查过|查了|已查|在已查范围|未发现|未核实|无法核实|未查|不是独有|不算独有|"
+    r"推断|反证|反例|更正|不成立|\d+\s*/\s*\d+|实测|实际走过|帮助里|不再独有|不独有|并非独有|没有(同口径|可比)?数据"
+)
+
+
+def scan_line(line: str) -> list[str]:
+    hits = []
+    plain = MD_LINK.sub(lambda m: m.group(0).split("](")[0], line)  # keep link text, drop targets
+    unlinked = MD_LINK.sub(" ", line)  # text that is not part of any link
+    prose = INLINE_CODE.sub(" ", unlinked)  # also drop `code`, e.g. commands like `cat ~/.ssh/id_rsa`
+    if "/Users/" in line or LOCAL_PATH.search(prose):
+        hits.append("forwardable: 本机路径")
+    if UNREACHABLE.search(unlinked):
+        hits.append("forwardable: 指向读者拿不到的文件")
+    if BARE_SRC.search(unlinked):
+        hits.append("forwardable: 源码引用没有链接（用 github.com/<o>/<r>/blob/<sha>/<path>#L<n>）")
+    for m in BARE_HN.finditer(plain):
+        if f"item?id={m.group(1)}" not in line:
+            hits.append("forwardable: HN 编号没有链接（用 https://news.ycombinator.com/item?id=<id>）")
+            break
+    if MOVING_BRANCH.search(line):
+        hits.append("forwardable: GitHub 源码链接没固定到 commit")
+    if JARGON.search(plain):
+        hits.append("forwardable: 流程术语")
+    if ABSENCE.search(plain) and not ABSENCE_OK.search(line):
+        hits.append("absence: “没有 / 独有”没写查了哪里，也没标未核实")
+    return hits
+
+
+def check_file(path: pathlib.Path, root: pathlib.Path) -> int:
+    n = 0
+    fenced = False
+    for i, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        for h in scan_line(line):
+            print(f"{path.relative_to(root) if path != root else path.name}:{i}\t{h}\t{line.strip()[:120]}")
+            n += 1
+    return n
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print(__doc__)
+        return 2
+    total = 0
+    for arg in sys.argv[1:]:
+        p = pathlib.Path(arg).expanduser()
+        if p.is_dir():
+            for f in sorted(p.rglob("*.md")):
+                if not {"evidence", "reviews", "eval"} & set(f.relative_to(p).parts[:-1]):
+                    total += check_file(f, p)
+        else:
+            total += check_file(p, p)
+    if total:
+        print(f"\n{total} 处需要改：补链接、改写成读者能看懂的话，或把说法降级。", file=sys.stderr)
+        return 1
+    print("没有发现问题。", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

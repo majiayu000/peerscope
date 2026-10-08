@@ -123,3 +123,32 @@ def test_hn_voc_flatten_and_usage():
     assert list(hn_voc.flatten(tree)) == [(1, 0, "a", "Hello & bye")]
     assert hn_voc.item_url(40662121) == "https://news.ycombinator.com/item?id=40662121"
     assert run(S / "hn_voc.py").returncode == 2
+
+
+def test_check_report_flags_unforwardable_and_unbacked_absence(tmp_path):
+    bad = tmp_path / "bad.md"
+    bad.write_text(
+        "明细数据随工作区存档。\n"
+        "依据：config.rs#L33；HN 48644899。\n"
+        "路径 /Users/x/peerscope/a.md\n"
+        "[src](https://github.com/o/r/blob/main/src/a.rs#L3)\n"
+        "两家都没有 dry-run（读过源码）。\n"
+    )
+    r = run(S / "check_report.py", bad)
+    assert r.returncode == 1
+    for want in ("指向读者拿不到", "源码引用没有链接", "HN 编号", "本机路径", "没固定到 commit", "absence"):
+        assert want in r.stdout, want
+
+
+def test_check_report_accepts_linked_and_backed_text(tmp_path):
+    good = tmp_path / "good.md"
+    good.write_text(
+        "见 01-competitor-research.md 第二部分。\n"
+        "[config.rs#L33](https://github.com/o/r/blob/0123abc/src/config.rs#L33)；"
+        "[HN 48644899](https://news.ycombinator.com/item?id=48644899)。\n"
+        "拦截 `cat ~/.ssh/id_rsa`（同机实测）。\n"
+        "两家都没有 dry-run（查过两家 install 子命令源码，搜 `dry`）。\n"
+        "```\n/tmp/x\n```\n"
+    )
+    r = run(S / "check_report.py", good)
+    assert r.returncode == 0, r.stdout
