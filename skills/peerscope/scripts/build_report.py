@@ -93,7 +93,8 @@ def md_to_html(md: str) -> str:
         if re.match(r"^\s*[-*]\s+", ln):
             out.append("<ul>")
             while i < len(lines) and re.match(r"^\s*[-*]\s+", lines[i]):
-                out.append(f"<li>{inline(re.sub(r'^\s*[-*]\s+', '', lines[i]))}</li>")
+                item = re.sub(r"^\s*[-*]\s+", "", lines[i])
+                out.append(f"<li>{inline(item)}</li>")
                 i += 1
             out.append("</ul>")
             continue
@@ -252,12 +253,13 @@ def build(rdir: pathlib.Path, title: str | None, copy: bool) -> pathlib.Path:
         raise SystemExit("nothing to render: need 00-README.md or report.json")
     ttl = title or data.get("title") or f"peerscope · {rdir.name}"
     nav = "".join(f'<button data-t="{tid}">{html.escape(n)}</button>' for tid, n in tabs)
+    data_json = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     page = f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(ttl)}</title><style>{CSS}</style></head><body>
 <header><h1>{html.escape(ttl)}</h1><nav>{nav}</nav><button class="ctl" data-theme-toggle style="margin-left:auto">明/暗</button></header>
 <main>{''.join(bodies)}</main>
 <div class="lb" id="lb"><span class="x">×</span><div class="c"></div></div>
-<script type="application/json" id="data">{json.dumps(data, ensure_ascii=False).replace('</', '<\\/')}</script>
+<script type="application/json" id="data">{data_json}</script>
 <script>{JS}</script></body></html>"""
     out = rdir / "report.html"
     out.write_text(page)
