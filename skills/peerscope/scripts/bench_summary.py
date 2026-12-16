@@ -6,6 +6,7 @@ Usage: bench_summary.py <eval/perf/raw dir> [--baseline <product>]
 Each raw JSON: {product, version, scenario, load, concurrency, round, samples_ms:[...], errors, rss_mb?, cpu_pct?}
 Groups by (scenario, load, concurrency, product); pools samples across rounds;
 reports p50/p95/p99, round-to-round CV of p50, error rate, max RSS, and ratio vs baseline p50.
+A dash denotes an unavailable measure; measured zero values remain numeric.
 """
 import argparse
 import json
@@ -57,14 +58,23 @@ def main() -> int:
         sc, load, conc, prod = key
         g = groups[key]
         n = len(g["samples"])
-        p50 = pct(g["samples"], 0.5)
-        cv = (statistics.pstdev(g["round_p50"]) / statistics.mean(g["round_p50"])) if len(g["round_p50"]) > 1 and statistics.mean(g["round_p50"]) else float("nan")
-        errp = 100 * g["errors"] / (n + g["errors"]) if n + g["errors"] else 0
+        p50 = pct(g["samples"], 0.5) if n else None
+        latencies = (f"{p50:.2f} | {pct(g['samples'], 0.95):.2f} | {pct(g['samples'], 0.99):.2f}"
+                     if n else "- | - | -")
+        rounds = g["round_p50"]
+        mean = statistics.mean(rounds) if len(rounds) > 1 else None
+        cv = statistics.pstdev(rounds) / mean if mean else None
+        cv_text = f"{cv:.1%}" if cv is not None else "-"
+        if cv is not None and cv > 0.10:
+            cv_text += " ⚠不稳定"
+        attempts = n + g["errors"]
+        errp = f"{100 * g['errors'] / attempts:.1f}" if attempts else "-"
         bg = groups.get((sc, load, conc, base))
-        ratio = p50 / pct(bg["samples"], 0.5) if bg and bg["samples"] else float("nan")
-        flag = " ⚠不稳定" if cv == cv and cv > 0.10 else ""
+        base_p50 = pct(bg["samples"], 0.5) if bg and bg["samples"] else None
+        ratio = f"{p50 / base_p50:.2f}x" if p50 is not None and base_p50 else "-"
         rss = f"{max(g['rss']):.0f}" if g["rss"] else "-"
-        print(f"| {sc} | {load} | {conc} | {prod} | {','.join(sorted(g['version']))} | {n} | {p50:.2f} | {pct(g['samples'],0.95):.2f} | {pct(g['samples'],0.99):.2f} | {cv:.1%}{flag} | {errp:.1f} | {rss} | {ratio:.2f}x |")
+        print(f"| {sc} | {load} | {conc} | {prod} | {','.join(sorted(g['version']))} | {n} | "
+              f"{latencies} | {cv_text} | {errp} | {rss} | {ratio} |")
     return 0
 
 
