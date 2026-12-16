@@ -1,0 +1,68 @@
+"""Exercise the documented desktop scoring command with synthetic judge data."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "evals" / "aggregate.py"
+
+
+def run_eval(tmp_path, labels, x, y):
+    (tmp_path / "blind-key.json").write_text(json.dumps({"demo": labels}))
+    (tmp_path / "grade-demo.json").write_text(json.dumps({"X": x, "Y": y}))
+    return subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], capture_output=True, text=True)
+
+
+@pytest.mark.parametrize("labels", [
+    {"with": "Y", "without": "X"},
+    {"A(with_skill)": "Y", "B(without_skill)": "X"},
+])
+def test_unblind_preserves_scores_and_legacy_keys(tmp_path, labels):
+    x = {"grades": {"first": {"pass": False}, "next": {"pass": True}}, "useful": 1}
+    y = {"grades": {"next": {"pass": True}, "first": {"pass": True}}, "useful": 5}
+    result = run_eval(tmp_path, labels, x, y)
+    assert result.returncode == 0, result.stderr
+    summary = json.loads((tmp_path / "summary.json").read_text())
+    assert summary["totals"] == {"with": [2, 2, 5, 1], "without": [1, 2, 1, 1]}
+    assert summary["rows"][1][-1] == "first"
+
+
+@pytest.mark.parametrize("problem", [
+    "same-arm", "different-rubric", "empty-grades", "string-false", "missing-score",
+    "boolean-score", "excess-score",
+])
+def test_invalid_pair_cannot_replace_summary(tmp_path, problem):
+    labels = {"with": "X", "without": "Y"}
+    x = {"grades": {"first": {"pass": False}}, "useful": 3}
+    y = {"grades": {"first": {"pass": True}}, "useful": 4}
+    if problem == "same-arm":
+        labels["without"] = "X"
+    elif problem == "different-rubric":
+        y["grades"] = {"other": {"pass": True}}
+    elif problem == "empty-grades":
+        x["grades"] = y["grades"] = {}
+    elif problem == "string-false":
+        y["grades"]["first"]["pass"] = "false"
+    elif problem == "missing-score":
+        del y["useful"]
+    elif problem == "boolean-score":
+        y["useful"] = True
+    else:
+        y["useful"] = 6
+    summary = tmp_path / "summary.json"
+    summary.write_text("previous")
+    result = run_eval(tmp_path, labels, x, y)
+    assert result.returncode != 0
+    assert "demo" in result.stderr and "Traceback" not in result.stderr
+    assert not result.stdout
+    assert summary.read_text() == "previous"
+
+
+def test_empty_run_is_not_a_score(tmp_path):
+    (tmp_path / "blind-key.json").write_text("{}")
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], capture_output=True, text=True)
+    assert result.returncode != 0 and "blind-key.json" in result.stderr
+    assert "Traceback" not in result.stderr and not result.stdout
+    assert not (tmp_path / "summary.json").exists()

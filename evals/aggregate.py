@@ -8,19 +8,48 @@ Prints a markdown table and writes summary.json. Counts come from the files, nev
 """
 import json, pathlib, sys
 
+def checked_pair(case, labels, grades):
+    """Validate a complete paired comparison before computing either score."""
+    if not isinstance(labels, dict) or not isinstance(grades, dict):
+        sys.exit(f"{case}: expected mappings for blind labels and judge output")
+    pair = {
+        "with": labels.get("with", labels.get("A(with_skill)")),
+        "without": labels.get("without", labels.get("B(without_skill)")),
+    }
+    if tuple(pair.values()) not in (("X", "Y"), ("Y", "X")):
+        sys.exit(f"{case}: blind labels must assign X and Y once each")
+    for label in pair.values():
+        result = grades.get(label)
+        if not isinstance(result, dict):
+            sys.exit(f"{case}: missing judge result for {label}")
+        marks = result.get("grades")
+        if not isinstance(marks, dict) or not marks:
+            sys.exit(f"{case}: expected nonempty grades for {label}")
+        for name, mark in marks.items():
+            if not isinstance(mark, dict) or not isinstance(mark.get("pass"), bool):
+                sys.exit(f"{case}: {label} grader {name} needs a boolean pass")
+        useful = result.get("useful")
+        if type(useful) not in (int, float) or not 1 <= useful <= 5:
+            sys.exit(f"{case}: {label} useful must be a number from 1 to 5")
+    if grades["X"]["grades"].keys() != grades["Y"]["grades"].keys():
+        sys.exit(f"{case}: X and Y must be scored on the same graders")
+    return pair
+
+
 def main(run):
     run = pathlib.Path(run).expanduser()
     key = json.loads((run / "blind-key.json").read_text())
+    if not isinstance(key, dict) or not key:
+        sys.exit("blind-key.json: expected at least one case")
     rows, tot = [], {"with": [0, 0, 0, 0], "without": [0, 0, 0, 0]}
     for case, labels in key.items():
         g = json.loads((run / f"grade-{case}.json").read_text())
-        for arm in ("with", "without"):
-            lab = labels.get(arm) or labels.get("A(with_skill)" if arm == "with" else "B(without_skill)")
+        for arm, lab in checked_pair(case, labels, g).items():
             r = g[lab]
             passed = [k for k, v in r["grades"].items() if v["pass"]]
             failed = [k for k, v in r["grades"].items() if not v["pass"]]
-            t = tot[arm]; t[0] += len(passed); t[1] += len(passed) + len(failed); t[2] += r.get("useful", 0); t[3] += 1
-            rows.append((case, arm, f"{len(passed)}/{len(passed)+len(failed)}", r.get("useful"), ", ".join(failed) or "—"))
+            t = tot[arm]; t[0] += len(passed); t[1] += len(passed) + len(failed); t[2] += r["useful"]; t[3] += 1
+            rows.append((case, arm, f"{len(passed)}/{len(passed)+len(failed)}", r["useful"], ", ".join(failed) or "—"))
     print("| case | arm | pass | useful | failed |\n|---|---|---|---|---|")
     for r in rows:
         print("| " + " | ".join(map(str, r)) + " |")
