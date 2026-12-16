@@ -29,6 +29,7 @@ frame-step / zoom; in-page lightbox; blind mode (hidden names, seeded shuffle, G
 URL keeps state (#tab, tags, s, mode, zoom, split, blind); fixed-size boxes so layout never jumps.
 """
 import argparse
+import filecmp
 import html
 import json
 import pathlib
@@ -118,6 +119,12 @@ def copy_media(rdir: pathlib.Path, data: dict) -> None:
                 continue
             dst = dst_root / s["id"] / src.name
             dst.parent.mkdir(parents=True, exist_ok=True)
+            # Different variants can use the same filename, and a rerun can
+            # bring new bytes. Reuse only an identical copy, never a stale one.
+            suffix = 2
+            while dst.exists() and not filecmp.cmp(src, dst, shallow=False):
+                dst = dst.with_name(f"{src.stem}-{suffix}{src.suffix}")
+                suffix += 1
             if not dst.exists():
                 shutil.copy2(src, dst)
             item["src"] = str(dst.relative_to(rdir))
