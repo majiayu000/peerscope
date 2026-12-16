@@ -89,17 +89,29 @@ def scan_line(line: str, has_legend: bool = True) -> list[str]:
     return hits
 
 
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
+def prose_lines(text: str):
+    """Yield original line numbers, skipping matching Markdown fences."""
+    fence = None
+    for i, line in enumerate(text.splitlines(), 1):
+        match = FENCE.match(line)
+        if fence is not None:
+            if match and match[1].startswith(fence) and not match[2].strip(" \t"):
+                fence = None
+            continue
+        if match and (match[1][0] != "`" or "`" not in match[2]):
+            fence = match[1]
+            continue
+        yield i, line
+
+
 def check_file(path: pathlib.Path, root: pathlib.Path) -> int:
     n = 0
-    fenced = False
-    text = path.read_text(errors="ignore")
-    has_legend = bool(LEGEND.search(text))
-    for i, line in enumerate(text.splitlines(), 1):
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-            continue
-        if fenced:
-            continue
+    lines = list(prose_lines(path.read_text(errors="ignore")))
+    has_legend = any(LEGEND.search(line) for _, line in lines)
+    for i, line in lines:
         for h in scan_line(line, has_legend):
             print(f"{path.relative_to(root) if path != root else path.name}:{i}\t{h}\t{line.strip()[:120]}")
             n += 1
