@@ -53,6 +53,26 @@ def inline(s: str) -> str:
     return s
 
 
+def table_cells(line: str) -> list[str]:
+    """Split a leading-pipe row, preserving empty cells and escaped pipes."""
+    parts = line.strip()[1:].split("|")
+    cells, current = [], []
+    for part in parts[:-1]:
+        # Only backslashes immediately before a pipe affect the boundary.
+        text = part.rstrip("\\")
+        pairs, escaped = divmod(len(part) - len(text), 2)
+        current.append(text + "\\" * pairs)
+        if escaped:
+            current.append("|")
+        else:
+            cells.append("".join(current))
+            current.clear()
+    # An unescaped closing pipe already ended the final cell.
+    if current or parts[-1] or not cells:
+        cells.append("".join(current) + parts[-1])
+    return cells
+
+
 def md_to_html(md: str) -> str:
     out, lines, i = [], md.splitlines(), 0
     in_code = False
@@ -81,7 +101,7 @@ def md_to_html(md: str) -> str:
         if ln.strip().startswith("|"):
             rows = []
             while i < len(lines) and lines[i].strip().startswith("|"):
-                rows.append(lines[i].strip().strip("|").split("|"))
+                rows.append(table_cells(lines[i]))
                 i += 1
             rows = [r for r in rows if not all(re.fullmatch(r"\s*:?-{3,}:?\s*", c) for c in r)]
             if rows:
