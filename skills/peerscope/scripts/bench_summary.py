@@ -39,6 +39,15 @@ def valid_measurement(value):
         return False
 
 
+# Entity-encode table delimiters; replacing these only at render time keeps raw
+# product names intact for grouping and baseline lookup.
+_CELL_ENTITIES = str.maketrans({"&": "&amp;", "|": "&#124;", "\\": "&#92;"})
+
+
+def markdown_cell(value):
+    return str(value).replace("\r\n", " ").replace("\r", " ").replace("\n", " ").translate(_CELL_ENTITIES)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("raw")
@@ -82,7 +91,7 @@ def main() -> int:
         return 1
     base = a.baseline or products[0]
 
-    print(f"| scenario | load | conc | product | version | n | p50 ms | p95 ms | p99 ms | CV(p50) | err% | RSS MB | p50 vs {base} |")
+    print(f"| scenario | load | conc | product | version | n | p50 ms | p95 ms | p99 ms | CV(p50) | err% | RSS MB | p50 vs {markdown_cell(base)} |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     # Every group supplies up to three percentiles and may also be a baseline.
     # Sort its pooled measurements once; reuse the median for every comparison.
@@ -108,7 +117,8 @@ def main() -> int:
         base_p50 = medians.get((sc, load, conc, base))
         ratio = f"{p50 / base_p50:.2f}x" if p50 is not None and base_p50 else "-"
         rss = f"{max(g['rss']):.0f}" if g["rss"] else "-"
-        print(f"| {sc} | {load} | {conc} | {prod} | {','.join(sorted(g['version']))} | {n} | "
+        labels = (sc, load, conc, prod, ",".join(sorted(g["version"])))
+        print(f"| {' | '.join(map(markdown_cell, labels))} | {n} | "
               f"{latencies} | {cv_text} | {errp} | {rss} | {ratio} |")
     return 0
 
