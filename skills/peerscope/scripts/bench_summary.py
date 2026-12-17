@@ -10,6 +10,7 @@ A dash denotes an unavailable measure; measured zero values remain numeric.
 """
 import argparse
 import json
+import math
 import pathlib
 import statistics
 import sys
@@ -17,12 +18,25 @@ from collections import defaultdict
 
 
 def pct(xs, q):
-    xs = sorted(xs)
+    return _pct_sorted(sorted(xs), q)
+
+
+def _pct_sorted(xs, q):
+    """Interpolate the requested percentile from already sorted samples."""
     if not xs:
         return float("nan")
     k = (len(xs) - 1) * q
     lo, hi = int(k), min(int(k) + 1, len(xs) - 1)
     return xs[lo] + (xs[hi] - xs[lo]) * (k - lo)
+
+
+def valid_measurement(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value) and value >= 0
+    except OverflowError:
+        return False
 
 
 def main() -> int:
@@ -38,12 +52,28 @@ def main() -> int:
         key = (d["scenario"], str(d["load"]), int(d["concurrency"]), d["product"])
         g = groups[key]
         s = d.get("samples_ms", [])
+        if not isinstance(s, list):
+            print(f"{f}: samples_ms must be a list of finite nonnegative numbers", file=sys.stderr)
+            return 1
+        for i, sample in enumerate(s):
+            if not valid_measurement(sample):
+                print(f"{f}: samples_ms[{i}] must be a finite nonnegative number", file=sys.stderr)
+                return 1
         g["samples"] += s
         if s:
             g["round_p50"].append(pct(s, 0.5))
         g["errors"] += int(d.get("errors", 0))
-        if d.get("rss_mb") is not None:
-            g["rss"].append(float(d["rss_mb"]))
+        if (rss := d.get("rss_mb")) is not None:
+            # Preserve the existing acceptance of numeric strings for RSS.
+            if isinstance(rss, str):
+                try:
+                    rss = float(rss)
+                except ValueError:
+                    pass
+            if not valid_measurement(rss):
+                print(f"{f}: rss_mb must be a finite nonnegative number", file=sys.stderr)
+                return 1
+            g["rss"].append(float(rss))
         g["version"].add(str(d.get("version", "?")))
         if d["product"] not in products:
             products.append(d["product"])
@@ -54,12 +84,18 @@ def main() -> int:
 
     print(f"| scenario | load | conc | product | version | n | p50 ms | p95 ms | p99 ms | CV(p50) | err% | RSS MB | p50 vs {base} |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    # Every group supplies up to three percentiles and may also be a baseline.
+    # Sort its pooled measurements once; reuse the median for every comparison.
+    medians = {}
+    for key, g in groups.items():
+        g["samples"] = sorted(g["samples"])
+        medians[key] = _pct_sorted(g["samples"], 0.5) if g["samples"] else None
     for key in sorted(groups):
         sc, load, conc, prod = key
         g = groups[key]
         n = len(g["samples"])
-        p50 = pct(g["samples"], 0.5) if n else None
-        latencies = (f"{p50:.2f} | {pct(g['samples'], 0.95):.2f} | {pct(g['samples'], 0.99):.2f}"
+        p50 = medians[key]
+        latencies = (f"{p50:.2f} | {_pct_sorted(g['samples'], 0.95):.2f} | {_pct_sorted(g['samples'], 0.99):.2f}"
                      if n else "- | - | -")
         rounds = g["round_p50"]
         mean = statistics.mean(rounds) if len(rounds) > 1 else None
@@ -69,8 +105,7 @@ def main() -> int:
             cv_text += " ⚠不稳定"
         attempts = n + g["errors"]
         errp = f"{100 * g['errors'] / attempts:.1f}" if attempts else "-"
-        bg = groups.get((sc, load, conc, base))
-        base_p50 = pct(bg["samples"], 0.5) if bg and bg["samples"] else None
+        base_p50 = medians.get((sc, load, conc, base))
         ratio = f"{p50 / base_p50:.2f}x" if p50 is not None and base_p50 else "-"
         rss = f"{max(g['rss']):.0f}" if g["rss"] else "-"
         print(f"| {sc} | {load} | {conc} | {prod} | {','.join(sorted(g['version']))} | {n} | "
