@@ -39,3 +39,20 @@ def test_zero_latency_and_memory_remain_numeric(tmp_path):
     out = call_summary(tmp_path)
     assert out.returncode == 0, out.stderr
     assert "| 2 | 1.00 | 1.90 | 1.98 | - | 0.0 | 0 | 1.00x |" in out.stdout
+
+
+@pytest.mark.parametrize("errors", [-1, 0.5, True, "1.5", None])
+def test_invalid_error_counts_do_not_become_rates(tmp_path, errors):
+    out = call_summary(tmp_path, errors=errors)
+    assert out.returncode == 1
+    assert not out.stdout
+    assert "round.json" in out.stderr and "errors" in out.stderr
+    assert "nonnegative integer" in out.stderr
+    assert "Traceback" not in out.stderr
+
+
+@pytest.mark.parametrize("errors", [1, 1.0, "1"])
+def test_integer_error_counts_preserve_the_rate(tmp_path, errors):
+    out = call_summary(tmp_path, errors=errors)
+    assert out.returncode == 0, out.stderr
+    assert "| 33.3 |" in out.stdout

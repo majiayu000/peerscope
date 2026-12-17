@@ -62,7 +62,17 @@ def main() -> int:
         g["samples"] += s
         if s:
             g["round_p50"].append(pct(s, 0.5))
-        g["errors"] += int(d.get("errors", 0))
+        errors = d.get("errors", 0)
+        try:
+            count = int(errors)
+            if isinstance(errors, bool) or count < 0 or (
+                isinstance(errors, float) and errors != count
+            ):
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            print(f"{f}: errors must be a nonnegative integer", file=sys.stderr)
+            return 1
+        g["errors"] += count
         if (rss := d.get("rss_mb")) is not None:
             # Preserve the existing acceptance of numeric strings for RSS.
             if isinstance(rss, str):
