@@ -33,6 +33,10 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=1000)
     ap.add_argument("--sample-comments", type=int, default=30)
     a = ap.parse_args()
+    for flag, value, minimum in (("--days", a.days, 1), ("--limit", a.limit, 1),
+                                 ("--sample-comments", a.sample_comments, 0)):
+        if value < minimum:
+            ap.error(f"argument {flag}: must be at least {minimum}")
 
     now = dt.datetime.now(dt.timezone.utc)
     since = (now - dt.timedelta(days=a.days)).date().isoformat()
