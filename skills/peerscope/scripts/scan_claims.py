@@ -24,12 +24,13 @@ def main() -> int:
     rdir = pathlib.Path(sys.argv[1]).expanduser()
     hits = 0
     for f in sorted(rdir.rglob("*.md")):
-        if "evidence" in f.parts or "reviews" in f.parts:
+        rel = f.relative_to(rdir)
+        if "evidence" in rel.parts or "reviews" in rel.parts:
             continue
         for i, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
             if STRONG.search(line) and not NEGATED.search(line):
                 tags = ",".join(TAG.findall(line)) or "无标注"
-                print(f"{f.relative_to(rdir)}:{i}\t[{tags}]\t{line.strip()[:140]}")
+                print(f"{rel}:{i}\t[{tags}]\t{line.strip()[:140]}")
                 hits += 1
     print(f"\n{hits} 条强结论，交给独立审查逐条核对证据是否撑得住措辞。", file=sys.stderr)
     return 0
