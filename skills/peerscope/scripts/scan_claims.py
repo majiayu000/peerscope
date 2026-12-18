@@ -28,9 +28,14 @@ def main() -> int:
         if "evidence" in rel.parts or "reviews" in rel.parts:
             continue
         for i, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
-            if STRONG.search(line) and not NEGATED.search(line):
+            text = line.strip()
+            match = STRONG.search(text)
+            if match and not NEGATED.search(line):
                 tags = ",".join(TAG.findall(line)) or "无标注"
-                print(f"{rel}:{i}\t[{tags}]\t{line.strip()[:140]}")
+                start = max(0, match.end() - 110) if match.end() > 140 else 0
+                prefix = "…" if start else ""
+                preview = prefix + text[start:start + 140 - len(prefix)]
+                print(f"{rel}:{i}\t[{tags}]\t{preview}")
                 hits += 1
     print(f"\n{hits} 条强结论，交给独立审查逐条核对证据是否撑得住措辞。", file=sys.stderr)
     return 0
