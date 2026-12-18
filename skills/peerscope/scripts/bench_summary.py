@@ -90,7 +90,10 @@ def main() -> int:
     if not groups:
         print("no raw files found", file=sys.stderr)
         return 1
-    base = a.baseline or products[0]
+    if a.baseline is not None and a.baseline not in products:
+        print(f"unknown baseline {a.baseline!r}; expected a product from the raw files", file=sys.stderr)
+        return 1
+    base = a.baseline if a.baseline is not None else products[0]
 
     print(f"| scenario | load | conc | product | version | n | p50 ms | p95 ms | p99 ms | CV(p50) | err% | RSS MB | p50 vs {base} |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")

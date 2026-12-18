@@ -103,9 +103,12 @@ def md_to_html(md: str) -> str:
             while i < len(lines) and lines[i].strip().startswith("|"):
                 rows.append(table_cells(lines[i]))
                 i += 1
-            rows = [r for r in rows if not all(re.fullmatch(r"\s*:?-{3,}:?\s*", c) for c in r)]
             if rows:
                 head, body = rows[0], rows[1:]
+                # Only the row immediately below the header can define alignment.
+                if (body and len(body[0]) == len(head)
+                        and all(re.fullmatch(r"\s*:?-{3,}:?\s*", c) for c in body[0])):
+                    body = body[1:]
                 out.append('<div class="tw"><table><thead><tr>' + "".join(f"<th>{inline(c.strip())}</th>" for c in head) + "</tr></thead><tbody>")
                 for r in body:
                     out.append("<tr>" + "".join(f"<td>{inline(c.strip())}</td>" for c in r) + "</tr>")
@@ -270,10 +273,13 @@ def build(rdir: pathlib.Path, title: str | None, copy: bool) -> pathlib.Path:
     tabs, bodies = [], []
     for name, rel in MD_FILES:
         p = rdir / rel
-        if p.exists() and p.read_text().strip():
+        if not p.exists():
+            continue
+        markdown = p.read_text()
+        if markdown.strip():
             tid = f"t{len(tabs)}"
             tabs.append((tid, name))
-            bodies.append(f'<section class="tab" id="{tid}">{md_to_html(p.read_text())}</section>')
+            bodies.append(f'<section class="tab" id="{tid}">{md_to_html(markdown)}</section>')
     data = {"samples": []}
     rj = rdir / "report.json"
     if rj.exists():

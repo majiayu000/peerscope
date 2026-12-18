@@ -28,6 +28,29 @@ def test_init_is_idempotent_and_keeps_premise(tmp_path):
     assert json.loads(st.read_text())["premise"]["confirmed_by"] == "user"
 
 
+def test_resume_quick_round_keeps_tier_without_seeding_templates(tmp_path):
+    init(tmp_path, "--tier", "quick")
+    out = init(tmp_path)
+    rd = tmp_path / "ws" / "rounds" / "20261005-s2"
+    assert sorted(p.name for p in rd.iterdir() if p.is_file()) == ["00-README.md"]
+    assert out["tier"] == "quick"
+    state = json.loads((tmp_path / "ws" / "state.json").read_text())
+    assert state["tiers"]["20261005-s2"] == "quick"
+
+
+def test_resume_deep_round_keeps_path_specific_tier(tmp_path):
+    init(tmp_path, "--tier", "deep")
+    assert init(tmp_path)["tier"] == "deep"
+
+
+def test_explicit_tier_overrides_saved_tier_but_new_round_defaults(tmp_path):
+    init(tmp_path, "--tier", "quick")
+    assert init(tmp_path, "--tier", "deep")["tier"] == "deep"
+    rd = tmp_path / "ws" / "rounds" / "20261005-s2"
+    assert (rd / "03-catchup-ledger.md").exists()
+    assert init(tmp_path, date="20261006")["tier"] == "standard"
+
+
 def test_stage0_has_no_ledger(tmp_path):
     init(tmp_path, stage="0")
     assert not (tmp_path / "ws" / "rounds" / "20261005-s0" / "03-catchup-ledger.md").exists()
