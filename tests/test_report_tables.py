@@ -35,3 +35,15 @@ def test_ordinary_row_without_closing_pipe(tmp_path):
     page = render(tmp_path, "| Key | Value | Other", "| Input | A & B | C")
     assert "<th>Key</th><th>Value</th><th>Other</th>" in page
     assert "<td>Input</td><td>A &amp; B</td><td>C</td>" in page
+
+
+def test_delimiter_like_body_row_preserves_report_data(tmp_path):
+    page = render(tmp_path, "| Name | Result | Notes |", "|---|:---:|---:|")
+    assert "<th>Name</th><th>Result</th><th>Notes</th>" in page
+    assert "<tr><td>---</td><td>:---:</td><td>---:</td></tr>" in page
+
+
+def test_delimiter_like_header_preserves_column_labels(tmp_path):
+    page = render(tmp_path, "|---|----|-----|", "| Clock | 42 | stable |")
+    assert "<th>---</th><th>----</th><th>-----</th>" in page
+    assert "<td>Clock</td><td>42</td><td>stable</td>" in page
