@@ -270,10 +270,13 @@ def build(rdir: pathlib.Path, title: str | None, copy: bool) -> pathlib.Path:
     tabs, bodies = [], []
     for name, rel in MD_FILES:
         p = rdir / rel
-        if p.exists() and p.read_text().strip():
+        if not p.exists():
+            continue
+        markdown = p.read_text()
+        if markdown.strip():
             tid = f"t{len(tabs)}"
             tabs.append((tid, name))
-            bodies.append(f'<section class="tab" id="{tid}">{md_to_html(p.read_text())}</section>')
+            bodies.append(f'<section class="tab" id="{tid}">{md_to_html(markdown)}</section>')
     data = {"samples": []}
     rj = rdir / "report.json"
     if rj.exists():
