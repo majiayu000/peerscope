@@ -73,18 +73,26 @@ def table_cells(line: str) -> list[str]:
     return cells
 
 
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
 def md_to_html(md: str) -> str:
     out, lines, i = [], md.splitlines(), 0
-    in_code = False
+    fence = None
     while i < len(lines):
         ln = lines[i]
-        if ln.strip().startswith("```"):
-            out.append("</pre>" if in_code else "<pre>")
-            in_code = not in_code
+        match = FENCE.match(ln)
+        if fence is not None:
+            if match and match[1].startswith(fence) and not match[2].strip(" \t"):
+                out.append("</pre>")
+                fence = None
+            else:
+                out.append(html.escape(ln))
             i += 1
             continue
-        if in_code:
-            out.append(html.escape(ln))
+        if match and (match[1][0] != "`" or "`" not in match[2]):
+            fence = match[1]
+            out.append("<pre>")
             i += 1
             continue
         if re.match(r"^\s*<!--", ln):
@@ -125,7 +133,7 @@ def md_to_html(md: str) -> str:
         if ln.strip():
             out.append(f"<p>{inline(ln.strip())}</p>")
         i += 1
-    if in_code:
+    if fence is not None:
         out.append("</pre>")
     return "\n".join(out)
 
