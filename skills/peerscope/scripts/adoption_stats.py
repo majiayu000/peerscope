@@ -13,6 +13,7 @@ kinds: npm pypi crate docker brew cask hf openvsx amo vscode gh scorecard eco io
 Prints JSON Lines: {kind,name,metric,value,window,source_url,fetched_at,caveat}.
 With --snapshot DIR, appends to DIR/<kind>_<name>.jsonl and also emits
 `<metric>_delta` / `<metric>_per_day` rows versus the previous snapshot.
+Derived rows retain the measured window in source_window; window describes the comparison interval.
 A failing source emits one {"metric":"error",...} row and the run continues.
 """
 import argparse
@@ -243,6 +244,21 @@ def k_hn(n):
 KINDS = {k[2:]: f for k, f in globals().items() if k.startswith("k_") and callable(f)}
 
 
+def previous_snapshot(path: pathlib.Path, kind: str, name: str) -> list:
+    """Different targets can share a filename after '/' and '@' are flattened."""
+    previous = []
+    if path.exists():
+        with path.open() as history:
+            for line in history:
+                r = json.loads(line)
+                if (r["kind"], r["name"]) != (kind, name):
+                    continue
+                if previous and r["fetched_at"] != previous[-1]["fetched_at"]:
+                    previous.clear()
+                previous.append(r)
+    return previous
+
+
 def snapshot_deltas(prev: list, cur: list) -> list:
     """Compare numeric rows by (metric, window); emit delta and per-day rate."""
     idx = {(r["metric"], r["window"]): r for r in prev}
@@ -253,9 +269,10 @@ def snapshot_deltas(prev: list, cur: list) -> list:
             continue
         days = (dt.datetime.fromisoformat(r["fetched_at"]) - dt.datetime.fromisoformat(p["fetched_at"])).total_seconds() / 86400
         delta = r["value"] - p["value"]
-        out.append(dict(r, metric=f"{r['metric']}_delta", value=delta, window=f"since {p['fetched_at']}"))
+        comparison = dict(r, source_window=r["window"], window=f"since {p['fetched_at']}")
+        out.append(dict(comparison, metric=f"{r['metric']}_delta", value=delta))
         if days > 0.5:
-            out.append(dict(r, metric=f"{r['metric']}_per_day", value=round(delta / days, 2), window=f"since {p['fetched_at']}"))
+            out.append(dict(comparison, metric=f"{r['metric']}_per_day", value=round(delta / days, 2)))
     return out
 
 
@@ -283,11 +300,7 @@ def main() -> int:
             d = pathlib.Path(a.snapshot)
             d.mkdir(parents=True, exist_ok=True)
             f = d / f"{kind}_{name.replace('/', '__').replace('@', '_at_')}.jsonl"
-            prev = []
-            if f.exists():
-                lines = f.read_text().splitlines()
-                last_ts = json.loads(lines[-1])["fetched_at"] if lines else None
-                prev = [json.loads(l) for l in lines if json.loads(l)["fetched_at"] == last_ts]
+            prev = previous_snapshot(f, kind, name)
             with f.open("a") as fh:
                 for r in rows:
                     fh.write(json.dumps(r, ensure_ascii=False) + "\n")

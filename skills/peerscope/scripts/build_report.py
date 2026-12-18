@@ -29,6 +29,7 @@ frame-step / zoom; in-page lightbox; blind mode (hidden names, seeded shuffle, G
 URL keeps state (#tab, tags, s, mode, zoom, split, blind); fixed-size boxes so layout never jumps.
 """
 import argparse
+import filecmp
 import html
 import json
 import pathlib
@@ -50,6 +51,26 @@ def inline(s: str) -> str:
     for word, cls in (("优势", "win"), ("持平", "tie"), ("缺口", "gap"), ("不可验证", "na"), ("不可比", "na")):
         s = s.replace(word, f'<span class="v v-{cls}">{word}</span>')
     return s
+
+
+def table_cells(line: str) -> list[str]:
+    """Split a leading-pipe row, preserving empty cells and escaped pipes."""
+    parts = line.strip()[1:].split("|")
+    cells, current = [], []
+    for part in parts[:-1]:
+        # Only backslashes immediately before a pipe affect the boundary.
+        text = part.rstrip("\\")
+        pairs, escaped = divmod(len(part) - len(text), 2)
+        current.append(text + "\\" * pairs)
+        if escaped:
+            current.append("|")
+        else:
+            cells.append("".join(current))
+            current.clear()
+    # An unescaped closing pipe already ended the final cell.
+    if current or parts[-1] or not cells:
+        cells.append("".join(current) + parts[-1])
+    return cells
 
 
 def md_to_html(md: str) -> str:
@@ -80,11 +101,14 @@ def md_to_html(md: str) -> str:
         if ln.strip().startswith("|"):
             rows = []
             while i < len(lines) and lines[i].strip().startswith("|"):
-                rows.append(lines[i].strip().strip("|").split("|"))
+                rows.append(table_cells(lines[i]))
                 i += 1
-            rows = [r for r in rows if not all(re.fullmatch(r"\s*:?-{3,}:?\s*", c) for c in r)]
             if rows:
                 head, body = rows[0], rows[1:]
+                # Only the row immediately below the header can define alignment.
+                if (body and len(body[0]) == len(head)
+                        and all(re.fullmatch(r"\s*:?-{3,}:?\s*", c) for c in body[0])):
+                    body = body[1:]
                 out.append('<div class="tw"><table><thead><tr>' + "".join(f"<th>{inline(c.strip())}</th>" for c in head) + "</tr></thead><tbody>")
                 for r in body:
                     out.append("<tr>" + "".join(f"<td>{inline(c.strip())}</td>" for c in r) + "</tr>")
@@ -118,6 +142,12 @@ def copy_media(rdir: pathlib.Path, data: dict) -> None:
                 continue
             dst = dst_root / s["id"] / src.name
             dst.parent.mkdir(parents=True, exist_ok=True)
+            # Different variants can use the same filename, and a rerun can
+            # bring new bytes. Reuse only an identical copy, never a stale one.
+            suffix = 2
+            while dst.exists() and not filecmp.cmp(src, dst, shallow=False):
+                dst = dst.with_name(f"{src.stem}-{suffix}{src.suffix}")
+                suffix += 1
             if not dst.exists():
                 shutil.copy2(src, dst)
             item["src"] = str(dst.relative_to(rdir))
@@ -178,14 +208,20 @@ function media(it,cls){if(!it||!it.src||it.missing)return`<div class="miss">缺�
 function ar(s){const r=(s.input&&s.input.res||'16x9').split('x').map(Number);return r[0]&&r[1]?r[0]+'/'+r[1]:'16/9'}
 const allTags=[...new Set(S.flatMap(s=>s.tags||[]))];
 function visible(){return S.filter(s=>st.tags.every(t=>(s.tags||[]).includes(t)))}
-function renderCompare(){const root=document.getElementById('cmp');if(!root)return;const vis=visible();if(!vis.find(s=>s.id===st.s)&&vis[0])st.s=vis[0].id;const s=S.find(x=>x.id===st.s);
+function renderCompare(){const root=document.getElementById('cmp');if(!root)return;const vis=visible();const s=vis.find(x=>x.id===st.s)||vis[0];if(s)st.s=s.id;
 root.querySelector('.tags').innerHTML=allTags.map(t=>`<button class="chip ${st.tags.includes(t)?'on':''}" data-tag="${t}">${t}</button>`).join('')+`<span class="help">${vis.length}/${S.length} 个样本</span>`;
 root.querySelectorAll('[data-tag]').forEach(b=>b.onclick=()=>{const t=b.dataset.tag;st.tags=st.tags.includes(t)?st.tags.filter(x=>x!==t):[...st.tags,t];renderCompare();save()});
 root.querySelector('.list').innerHTML=vis.map(x=>`<div data-s="${x.id}" class="${x.id===st.s?'on':''}">${x.title||x.id}<small>${(x.tags||[]).join(' · ')}</small></div>`).join('');
 root.querySelectorAll('[data-s]').forEach(d=>d.onclick=()=>{st.s=d.dataset.s;renderCompare();save()});
 root.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('on',b.dataset.mode===st.mode);b.onclick=()=>{st.mode=b.dataset.mode;renderCompare();save()}});
 root.querySelector('[data-blind]').classList.toggle('on',!!st.blind);
-const view=root.querySelector('.view');if(!s){view.innerHTML='<p class="help">没有符合筛选的样本</p>';return}
+const view=root.querySelector('.view');
+if(!s){
+  view.querySelectorAll('video').forEach(v=>v.pause());
+  view.innerHTML='<p class="help">没有符合筛选的样本</p>';
+  document.getElementById('vctl').style.display='none';
+  return;
+}
 const its=items(s);const inv=new Set(s.invalid||[]);
 const meta=`<div class="meta"><span><b>${s.title||s.id}</b></span>${its.map((it,i)=>`<span>${label(it,i)}：<b>${it.res||'?'}</b>${inv.has(it.name)?' · <b style="color:var(--gap)">规格不合格</b>':''}</span>`).join('')}${s.verdict&&!st.blind?`<span>结论：<b>${s.verdict}</b></span>`:''}</div>`;
 if(st.mode==='split'){st.a=Math.min(st.a,its.length-1);st.b=Math.min(st.b,its.length-1);
@@ -194,10 +230,21 @@ view.innerHTML=meta+`<div class="bar">左 ${opt('a')} 右 ${opt('b')}<span class
 view.querySelectorAll('[data-pick]').forEach(sel=>sel.onchange=()=>{st[sel.dataset.pick]=+sel.value;renderCompare();save()});setupSplit(view,s)}
 else{const n=its.length;const cols=n<=2?n:(n<=4?2:3);view.innerHTML=meta+`<div class="grid" style="grid-template-columns:repeat(${cols},1fr)">${its.map((it,i)=>`<div class="cell ${inv.has(it.name)?'bad':''}"><div class="box" style="--ar:${ar(s)}">${media(it,'g')}</div><div class="cap"><b>${label(it,i)}</b><span>${it.res||''}</span>${!it._input?vote(s,i):''}</div></div>`).join('')}</div>`;
 view.querySelectorAll('.box img,.box video').forEach(m=>{m.style.transform=`scale(${Math.max(1,st.zoom)})`;m.onclick=()=>lightbox(m.getAttribute('src'));m.onmousemove=e=>{const r=m.getBoundingClientRect();view.querySelectorAll('.box').forEach(b=>{b.style.setProperty('--ox',((e.clientX-r.left)/r.width*100)+'%');b.style.setProperty('--oy',((e.clientY-r.top)/r.height*100)+'%')})}});
-view.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const[sid,i,g]=b.dataset.v.split('|');VOTES[sid+'|'+label(items(S.find(x=>x.id===sid))[i],+i)+'|'+(items(S.find(x=>x.id===sid))[i].name)]=g;renderCompare()})}
+view.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
+  const i=Number(b.dataset.v);
+  VOTES.set(voteKey(s,i),{sample:s.id,blind_label:label(its[i],i),variant:its[i].name,vote:b.dataset.grade});
+  renderCompare();
+})}
 syncVideos(view,s)}
-const VOTES={};function vote(s,i){if(!st.blind)return'';const k=Object.keys(VOTES).find(k=>k.startsWith(s.id+'|'+label(items(s)[i],i)+'|'));const cur=k?VOTES[k]:'';return`<span class="vote">${['好','同','差'].map(g=>`<button class="ctl ${cur===g?'on':''}" data-v="${s.id}|${i}|${g}">${g}</button>`).join('')}</span>`}
-function exportVotes(){const rows=Object.entries(VOTES).map(([k,g])=>{const[sid,blindLabel,name]=k.split('|');return{sample:sid,blind_label:blindLabel,variant:name,vote:g}});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({exported_at:new Date().toISOString(),votes:rows},null,2)],{type:'application/json'}));a.download='blind-votes.json';a.click()}
+// Keep names and sample IDs as data, not as delimiter-separated fields.
+const VOTES=new Map();
+function voteKey(s,i){return JSON.stringify([s.id,i])}
+function vote(s,i){
+  if(!st.blind)return'';
+  const cur=VOTES.get(voteKey(s,i))?.vote;
+  return`<span class="vote">${['好','同','差'].map(g=>`<button class="ctl ${cur===g?'on':''}" data-v="${i}" data-grade="${g}">${g}</button>`).join('')}</span>`
+}
+function exportVotes(){const rows=[...VOTES.values()];const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({exported_at:new Date().toISOString(),votes:rows},null,2)],{type:'application/json'}));a.download='blind-votes.json';a.click()}
 function setupSplit(view){const wrap=view.querySelector('.split');const top=view.querySelector('.layer.top');const base=view.querySelector('.layer.base');const div=view.querySelector('.div');const rl=view.querySelector('.rl');
 function size(){const m=base.querySelector('img,video');if(!m)return;const w=m.naturalWidth||m.videoWidth,h=m.naturalHeight||m.videoHeight;if(!w)return;wrap.style.width=w+'px';wrap.style.height=h+'px';wrap.style.transform=`scale(${st.zoom})`;view.querySelectorAll('.split img,.split video').forEach(x=>{x.style.width=w+'px';x.style.height=h+'px'});apply()}
 function apply(){const w=wrap.offsetWidth;top.style.clipPath=`inset(0 ${100-st.split}% 0 0)`;div.style.left=(w*st.split/100)+'px';rl.style.left=(w*st.split/100+8)+'px'}
@@ -226,10 +273,13 @@ def build(rdir: pathlib.Path, title: str | None, copy: bool) -> pathlib.Path:
     tabs, bodies = [], []
     for name, rel in MD_FILES:
         p = rdir / rel
-        if p.exists() and p.read_text().strip():
+        if not p.exists():
+            continue
+        markdown = p.read_text()
+        if markdown.strip():
             tid = f"t{len(tabs)}"
             tabs.append((tid, name))
-            bodies.append(f'<section class="tab" id="{tid}">{md_to_html(p.read_text())}</section>')
+            bodies.append(f'<section class="tab" id="{tid}">{md_to_html(markdown)}</section>')
     data = {"samples": []}
     rj = rdir / "report.json"
     if rj.exists():

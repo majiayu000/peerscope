@@ -1,0 +1,41 @@
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/peerscope/scripts/scan_claims.py"
+
+
+@pytest.mark.parametrize("parent", ["evidence", "reviews", "workspace"])
+def test_only_exclude_evidence_and_reviews_inside_the_round(tmp_path, parent):
+    root = tmp_path / parent / "rounds" / "demo"
+    for name in ("00-README.md", "notes/reviews-v2/plan.md", "evidence/raw.md",
+                 "reviews/draft.md", "notes/evidence/data.md", "notes/reviews/followup.md"):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("摘要\n处理更快 [E1]\n不能说领先\n", encoding="utf-8")
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(root)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert [line.split("\t", 1)[0] for line in result.stdout.splitlines()] == [
+        "00-README.md:2", f"{Path('notes/reviews-v2/plan.md')}:2"
+    ]
+    assert "2 条强结论" in result.stderr
+
+
+def test_long_line_preview_keeps_the_claim_visible(tmp_path):
+    report = tmp_path / "report.md"
+    report.write_text("优势 [E1]\n" + "铺垫" * 80 + "更快 [D2]" + "说明" * 80 + "\n",
+                      encoding="utf-8")
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert lines[0] == "report.md:1\t[[E1]]\t优势 [E1]"
+    location, tags, preview = lines[1].split("\t")
+    assert (location, tags) == ("report.md:2", "[[D2]]")
+    assert preview.startswith("…")
+    assert "更快 [D2]" in preview
+    assert len(preview) <= 140
