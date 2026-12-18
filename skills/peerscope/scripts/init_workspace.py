@@ -35,6 +35,17 @@ PREMISE_TEMPLATE = {
 }
 
 
+def calendar_date(value: str) -> str:
+    message = "expected a valid calendar date in YYYYMMDD format"
+    if len(value) != 8 or not value.isascii() or not value.isdigit():
+        raise argparse.ArgumentTypeError(message)
+    try:
+        dt.date(int(value[:4]), int(value[4:6]), int(value[6:]))
+    except ValueError:
+        raise argparse.ArgumentTypeError(message) from None
+    return value
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("root")
@@ -43,7 +54,7 @@ def main() -> int:
     ap.add_argument("--tier", choices=["quick", "standard", "deep"],
                     help="round tier (default: saved tier, otherwise standard)")
     ap.add_argument("--plan", action="store_true", help="plan round: only 00-README is created (no empty 01-03 templates)")
-    ap.add_argument("--date", default=dt.date.today().strftime("%Y%m%d"))
+    ap.add_argument("--date", type=calendar_date, default=dt.date.today().strftime("%Y%m%d"))
     a = ap.parse_args()
 
     root = pathlib.Path(a.root).expanduser().resolve()
