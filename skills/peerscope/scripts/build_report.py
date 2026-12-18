@@ -269,7 +269,12 @@ tabs();renderCompare();
 """
 
 
-def build(rdir: pathlib.Path, title: str | None, copy: bool) -> pathlib.Path:
+def read_report_data(rdir: pathlib.Path) -> dict:
+    config = rdir / "report.json"
+    return json.loads(config.read_text()) if config.exists() else {"samples": []}
+
+
+def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | None = None) -> pathlib.Path:
     tabs, bodies = [], []
     for name, rel in MD_FILES:
         p = rdir / rel
@@ -280,13 +285,11 @@ def build(rdir: pathlib.Path, title: str | None, copy: bool) -> pathlib.Path:
             tid = f"t{len(tabs)}"
             tabs.append((tid, name))
             bodies.append(f'<section class="tab" id="{tid}">{md_to_html(markdown)}</section>')
-    data = {"samples": []}
-    rj = rdir / "report.json"
-    if rj.exists():
-        data = json.loads(rj.read_text())
-        if copy:
-            copy_media(rdir, data)
-        mark_missing(rdir, data)
+    if data is None:
+        data = read_report_data(rdir)
+    if copy:
+        copy_media(rdir, data)
+    mark_missing(rdir, data)
     if data.get("samples"):
         tabs.insert(0, ("cmp", "对比"))
         helps = "".join(f"<dt>{html.escape(k)}</dt><dd>{html.escape(v)}</dd>" for k, v in data.get("metrics_help", {}).items())
@@ -323,10 +326,11 @@ def main() -> int:
     ap.add_argument("--title")
     a = ap.parse_args()
     rdir = pathlib.Path(a.round_dir).expanduser().resolve()
-    out = build(rdir, a.title, a.copy_media)
-    data = json.loads((rdir / "report.json").read_text()) if (rdir / "report.json").exists() else {}
+    data = read_report_data(rdir)
+    # Record original source paths before the renderer rewrites copied media.
     missing = [i.get("src") for s in data.get("samples", []) for i in [s.get("input")] + s.get("variants", [])
                if i and i.get("src") and not re.match(r"^https?://", i["src"]) and not (rdir / i["src"]).exists()]
+    out = build(rdir, a.title, a.copy_media, data=data)
     print(json.dumps({"report": str(out), "samples": len(data.get("samples", [])), "missing_media": missing}, ensure_ascii=False))
     return 0
 
