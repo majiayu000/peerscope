@@ -41,3 +41,19 @@ def test_zero_baseline_preserves_measured_latency_not_a_ratio(tmp_path):
 def test_measured_zero_and_nonzero_errors_remain_numeric(tmp_path):
     _, peer = summarize(tmp_path, [10], [0, 0, 2], errors=1)
     assert peer[6] == "0.00" and peer[10] == "25.0" and peer[12] == "0.00x"
+
+
+def test_unknown_baseline_fails_without_a_misleading_table(tmp_path):
+    row = {"product": "base", "scenario": "batch", "load": "1KB",
+           "concurrency": 1, "samples_ms": [10]}
+    (tmp_path / "base.json").write_text(json.dumps(row))
+    command = [sys.executable, str(SCRIPT), str(tmp_path)]
+    inferred = subprocess.run(command, capture_output=True, text=True, check=True)
+    named = subprocess.run(command + ["--baseline", "base"], capture_output=True,
+                           text=True, check=True)
+    assert inferred.stdout == named.stdout
+    unknown = subprocess.run(command + ["--baseline", "bsae"], capture_output=True,
+                             text=True)
+    assert unknown.returncode == 1
+    assert not unknown.stdout
+    assert "unknown baseline 'bsae'" in unknown.stderr
