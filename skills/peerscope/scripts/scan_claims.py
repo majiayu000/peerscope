@@ -6,11 +6,13 @@ Usage: scan_claims.py <round_dir>
 This is NOT a gate: it never fails and decides nothing. It only points the
 reviewer at sentences that claim superiority, popularity, completeness or causation,
 together with whatever evidence tag the line carries, so the reviewer can check
-whether the evidence really supports the wording. Negated lines ("不能说领先") are skipped.
+whether the evidence really supports the wording. Negated lines ("不能说领先") and fenced code examples are skipped.
 """
 import pathlib
 import re
 import sys
+
+from check_report import prose_lines
 
 STRONG = re.compile(r"领先|优势|更快|更好|更强|胜出|超过(?!\s*[0-9０-９一二三四五六七八九十])|最强|全面|更受欢迎|用户更喜欢|更值|完整实现|已修复|因此火|导致")
 NEGATED = re.compile(r"不能说|不可验证|无法证明|没有证据|未证实|不能声称|未实测|暂不|不建议|没有(对任何|下|做).{0,12}(判定|结论)|不判胜负|不做胜负|没做胜负")
@@ -27,7 +29,7 @@ def main() -> int:
         rel = f.relative_to(rdir)
         if "evidence" in rel.parts or "reviews" in rel.parts:
             continue
-        for i, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
+        for i, line in prose_lines(f.read_text(errors="ignore")):
             text = line.strip()
             match = STRONG.search(text)
             if match and not NEGATED.search(line):

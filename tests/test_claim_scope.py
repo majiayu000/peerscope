@@ -39,3 +39,22 @@ def test_long_line_preview_keeps_the_claim_visible(tmp_path):
     assert preview.startswith("…")
     assert "更快 [D2]" in preview
     assert len(preview) <= 140
+
+
+def test_claim_scanner_ignores_fenced_examples_and_keeps_prose_locations(tmp_path):
+    report = tmp_path / "report.md"
+    report.write_text(
+        "更快 [E1]\n"
+        "````text\n领先 [E2]\n```\n已修复 [E3]\n````\n"
+        "优势 [D1]\n"
+        "~~~text\n更好 [D2]\n~~~\n"
+        "更强 [E4]\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert [line.split("\t", 1)[0] for line in result.stdout.splitlines()] == [
+        "report.md:1", "report.md:7", "report.md:11"
+    ]
+    assert "3 条强结论" in result.stderr
