@@ -73,18 +73,29 @@ def table_cells(line: str) -> list[str]:
     return cells
 
 
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
 def md_to_html(md: str) -> str:
     out, lines, i = [], md.splitlines(), 0
-    in_code = False
+    fence = None
+    fence_indent = 0
     while i < len(lines):
         ln = lines[i]
-        if ln.strip().startswith("```"):
-            out.append("</pre>" if in_code else "<pre>")
-            in_code = not in_code
+        match = FENCE.match(ln)
+        if fence is not None:
+            if match and match[1].startswith(fence) and not match[2].strip(" \t"):
+                out.append("</pre>")
+                fence = None
+            else:
+                leading = len(ln) - len(ln.lstrip(" "))
+                out.append(html.escape(ln[min(fence_indent, leading):]))
             i += 1
             continue
-        if in_code:
-            out.append(html.escape(ln))
+        if match and (match[1][0] != "`" or "`" not in match[2]):
+            fence = match[1]
+            fence_indent = match.start(1)
+            out.append("<pre>")
             i += 1
             continue
         if re.match(r"^\s*<!--", ln):
@@ -125,7 +136,7 @@ def md_to_html(md: str) -> str:
         if ln.strip():
             out.append(f"<p>{inline(ln.strip())}</p>")
         i += 1
-    if in_code:
+    if fence is not None:
         out.append("</pre>")
     return "\n".join(out)
 
@@ -137,7 +148,7 @@ def copy_media(rdir: pathlib.Path, data: dict) -> None:
             if not item or not item.get("src") or re.match(r"^https?://", item["src"]):
                 continue
             src = (rdir / item["src"]).resolve()
-            if not src.exists():
+            if not src.is_file():
                 item["missing"] = True
                 continue
             dst = dst_root / s["id"] / src.name
@@ -157,7 +168,7 @@ def mark_missing(rdir: pathlib.Path, data: dict) -> None:
     for s in data.get("samples", []):
         for item in [s.get("input")] + list(s.get("variants", [])):
             if item and item.get("src") and not re.match(r"^https?://", item["src"]):
-                item["missing"] = item.get("missing") or not (rdir / item["src"]).exists()
+                item["missing"] = item.get("missing") or not (rdir / item["src"]).is_file()
 
 
 CSS = r"""
@@ -254,7 +265,7 @@ div.onpointermove=e=>{if(!drag)return;const r=wrap.getBoundingClientRect();st.sp
 function syncVideos(view,s){const vids=[...view.querySelectorAll('video')];const ctl=document.getElementById('vctl');ctl.style.display=vids.length?'flex':'none';if(!vids.length)return;const m=vids[0];const fps=s.fps||30;
 vids.forEach(v=>{v.loop=true});m.ontimeupdate=()=>{vids.slice(1).forEach(v=>{if(Math.abs(v.currentTime-m.currentTime)>0.05)v.currentTime=m.currentTime});ctl.querySelector('.t').textContent=m.currentTime.toFixed(2)+'s'};
 ctl.querySelector('[data-c=play]').onclick=()=>{const p=m.paused;vids.forEach(v=>{v.currentTime=m.currentTime;p?v.play().catch(()=>{}):v.pause()})};
-ctl.querySelector('[data-c=prev]').onclick=()=>{vids.forEach(v=>{v.pause();v.currentTime=Math.max(0,m.currentTime-1/fps)})};
+ctl.querySelector('[data-c=prev]').onclick=()=>{const t=Math.max(0,m.currentTime-1/fps);vids.forEach(v=>{v.pause();v.currentTime=t})};
 ctl.querySelector('[data-c=next]').onclick=()=>{const t=m.currentTime+1/fps;vids.forEach(v=>{v.pause();v.currentTime=t})};
 ctl.querySelector('[data-c=start]').onclick=()=>{vids.forEach(v=>{v.pause();v.currentTime=0})}}
 function lightbox(src){const lb=document.getElementById('lb');lb.querySelector('.c').innerHTML=isVid(src)?`<video src="${src}" controls autoplay muted></video>`:`<img src="${src}">`;lb.classList.add('on')}
@@ -329,7 +340,7 @@ def main() -> int:
     data = read_report_data(rdir)
     # Record original source paths before the renderer rewrites copied media.
     missing = [i.get("src") for s in data.get("samples", []) for i in [s.get("input")] + s.get("variants", [])
-               if i and i.get("src") and not re.match(r"^https?://", i["src"]) and not (rdir / i["src"]).exists()]
+               if i and i.get("src") and not re.match(r"^https?://", i["src"]) and not (rdir / i["src"]).is_file()]
     out = build(rdir, a.title, a.copy_media, data=data)
     print(json.dumps({"report": str(out), "samples": len(data.get("samples", [])), "missing_media": missing}, ensure_ascii=False))
     return 0

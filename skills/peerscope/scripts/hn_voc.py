@@ -55,7 +55,8 @@ def main(argv):
             hits = get(f"{API}/search?" + urllib.parse.urlencode({"query": q, "tags": "story", "hitsPerPage": 10}))["hits"]
             out[q] = [{k: h.get(k) for k in ("objectID", "title", "url", "points", "num_comments", "created_at")} for h in hits]
             for h in out[q]:
-                print(f'{q[:20]:20} {h["points"]:>4} {h["num_comments"] or 0:>4} {(h["created_at"] or "")[:10]} {item_url(h["objectID"])} {(h["title"] or "")[:70]}')
+                points = "N/A" if h["points"] is None else h["points"]
+                print(f'{q[:20]:20} {points:>4} {h["num_comments"] or 0:>4} {(h["created_at"] or "")[:10]} {item_url(h["objectID"])} {(h["title"] or "")[:70]}')
         dest.write_text(json.dumps(out, ensure_ascii=False, indent=1))
         return 0
     dest.mkdir(parents=True, exist_ok=True)

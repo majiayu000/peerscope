@@ -1,0 +1,53 @@
+"""Exercise generated comparison-player controls with synthetic video clocks."""
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/peerscope/scripts/build_report.py"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js to run the embedded viewer")
+def test_frame_controls_keep_all_videos_on_one_timestamp(tmp_path):
+    samples = [{"id": "clip", "fps": 25, "input": {"src": "input.mp4"},
+                "variants": [{"name": "A", "src": "a.mp4"}, {"name": "B", "src": "b.mp4"}]}]
+    for name in ("input.mp4", "a.mp4", "b.mp4"):
+        (tmp_path / name).touch()
+    (tmp_path / "report.json").write_text(json.dumps({"samples": samples}), encoding="utf-8")
+    subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], check=True)
+    data, script = re.findall(r"<script[^>]*>(.*?)</script>",
+                              (tmp_path / "report.html").read_text(encoding="utf-8"), flags=re.S)
+    pre = r"""
+const assert = require('node:assert/strict');
+const location = {hash:'#mode=grid'};
+const window = {addEventListener(){}};
+const buttons = {};
+const controls = {style:{}, querySelector: q => buttons[q] ??= {}};
+const clips = [1, 1, 1].map(currentTime => ({currentTime, paused:false, pause(){this.paused=true}}));
+const view = {querySelectorAll: q => q === 'video' ? clips : []};
+const widgets = {'.tags':{}, '.list':{}, '.view':view, '[data-blind]':{classList:{toggle(){}}}};
+const root = {querySelector: q => widgets[q] || {}, querySelectorAll: () => []};
+const document = {
+    getElementById: id => ({cmp:root, vctl:controls, data:{textContent:raw}}[id] || {}),
+    querySelector: () => ({dataset:{t:'cmp'}}), querySelectorAll: () => [], addEventListener(){}
+};
+"""
+    post = r"""
+const times = () => clips.map(v => v.currentTime);
+buttons['[data-c=next]'].onclick();
+assert.deepEqual(times(), [1.04, 1.04, 1.04], 'step forward once');
+clips.forEach(v => {v.paused=false});
+buttons['[data-c=prev]'].onclick();
+assert.deepEqual(times(), [1, 1, 1], 'step backward once from the same master time');
+assert.ok(clips.every(v => v.paused));
+clips.forEach((v, i) => {v.currentTime=.02+i});
+buttons['[data-c=prev]'].onclick();
+assert.deepEqual(times(), [0, 0, 0], 'clamp all clips at zero');
+"""
+    result = subprocess.run(["node", "-"], input=f"const raw={json.dumps(data)};\n" + pre + script + post,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
