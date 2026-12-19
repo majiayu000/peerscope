@@ -110,3 +110,24 @@ def test_malformed_eval_json_reports_filename_without_replacing_summary(tmp_path
     assert "Traceback" not in result.stderr
     assert not result.stdout
     assert summary.read_text() == "previous"
+
+
+@pytest.mark.parametrize("filename", ["blind-key.json", "grade-second.json"])
+def test_missing_eval_input_does_not_publish_partial_scores(tmp_path, filename):
+    key = {
+        "first": {"with": "X", "without": "Y"},
+        "second": {"with": "Y", "without": "X"},
+    }
+    mark = {"grades": {"initial": {"pass": True}}, "useful": 3}
+    if filename != "blind-key.json":
+        (tmp_path / "blind-key.json").write_text(json.dumps(key), encoding="utf-8")
+    (tmp_path / "grade-first.json").write_text(json.dumps({"X": mark, "Y": mark}), encoding="utf-8")
+    summary = tmp_path / "summary.json"
+    summary.write_text("previous", encoding="utf-8")
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], capture_output=True, text=True)
+
+    assert result.returncode != 0
+    assert result.stderr.strip() == f"{filename}: missing evaluation input"
+    assert not result.stdout
+    assert summary.read_text(encoding="utf-8") == "previous"
