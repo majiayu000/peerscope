@@ -79,6 +79,7 @@ FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 def md_to_html(md: str) -> str:
     out, lines, i = [], md.splitlines(), 0
     fence = None
+    fence_indent = 0
     while i < len(lines):
         ln = lines[i]
         match = FENCE.match(ln)
@@ -87,11 +88,13 @@ def md_to_html(md: str) -> str:
                 out.append("</pre>")
                 fence = None
             else:
-                out.append(html.escape(ln))
+                leading = len(ln) - len(ln.lstrip(" "))
+                out.append(html.escape(ln[min(fence_indent, leading):]))
             i += 1
             continue
         if match and (match[1][0] != "`" or "`" not in match[2]):
             fence = match[1]
+            fence_indent = match.start(1)
             out.append("<pre>")
             i += 1
             continue
