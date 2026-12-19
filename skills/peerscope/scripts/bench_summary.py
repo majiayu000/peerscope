@@ -49,7 +49,16 @@ def main() -> int:
     products = []
     for f in sorted(pathlib.Path(a.raw).rglob("*.json")):
         d = json.loads(f.read_text())
-        key = (d["scenario"], str(d["load"]), int(d["concurrency"]), d["product"])
+        raw_concurrency = d.get("concurrency")
+        try:
+            concurrency = int(raw_concurrency)
+        except (TypeError, ValueError, OverflowError):
+            concurrency = 0
+        if (concurrency < 1 or isinstance(raw_concurrency, bool) or
+                isinstance(raw_concurrency, float) and raw_concurrency != concurrency):
+            print(f"{f}: concurrency must be a positive integer", file=sys.stderr)
+            return 1
+        key = (d["scenario"], str(d["load"]), concurrency, d["product"])
         g = groups[key]
         s = d.get("samples_ms", [])
         if not isinstance(s, list):
