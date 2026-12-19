@@ -56,3 +56,20 @@ def test_integer_error_counts_preserve_the_rate(tmp_path, errors):
     out = call_summary(tmp_path, errors=errors)
     assert out.returncode == 0, out.stderr
     assert "| 33.3 |" in out.stdout
+
+
+@pytest.mark.parametrize("value", [0, -1, True, 1.5, "many"])
+def test_benchmark_rejects_invalid_concurrency(tmp_path, value):
+    out = call_summary(tmp_path, concurrency=value)
+    assert out.returncode == 1
+    assert not out.stdout
+    assert "round.json" in out.stderr
+    assert "concurrency must be a positive integer" in out.stderr
+    assert "Traceback" not in out.stderr
+
+
+@pytest.mark.parametrize("value", [2, 2.0, "2"])
+def test_benchmark_preserves_valid_concurrency(tmp_path, value):
+    out = call_summary(tmp_path, concurrency=value)
+    assert out.returncode == 0, out.stderr
+    assert "| batch | normal | 2 | baseline |" in out.stdout

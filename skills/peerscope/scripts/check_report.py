@@ -32,6 +32,14 @@ BARE_SRC = re.compile(
     r"\b(README|CHANGELOG|SECURITY|CONTRIBUTING|DOCS)\b(\.md)?\s*#?L\d+"
 )
 BARE_HN = re.compile(r"HN\s*(?:item\s*)?#?\s*(\d{6,})")
+HN_ITEM_URL = re.compile(
+    r"(?:^|[\s<：㐀-鿿]|\]\(|(?:^|\s)\()"
+    r"https?://news\.ycombinator\.com/item\?id=([0-9]+)"
+    r"(?=$|[&#\s<>()\[\]，。]|[.!?](?=$|\s))"
+    # Consume other URL tokens so a nested URL in their query cannot attest to an item.
+    r"|https?://[^\s<>\[\]()，。]+",
+    re.IGNORECASE,
+)
 REPO_PATH = re.compile(r"`(?![~/.$])[\w.-]+/[\w./-]*\.(rs|py|ts|tsx|js|go|md|toml|ya?ml|json|example)`")
 README_ONLY = re.compile(r"查过没有[^|]*(只看了官方说明|只看(了)? ?README|README 只|README 里没)")
 BARE_CHECKED = re.compile(r"查过没有\s*(（(读过|只看|官方|实际|本机|同机|装上)[^）]*）\s*)?(\||$)")
@@ -70,8 +78,9 @@ def scan_line(line: str, has_legend: bool = True) -> list[str]:
         hits.append("forwardable: 源码引用没有链接（用 github.com/<o>/<r>/blob/<sha>/<path>#L<n>）")
     if REPO_PATH.search(unlinked):
         hits.append("forwardable: 仓库内路径没有链接（用固定 commit 的 GitHub 链接）")
+    linked_hn_ids = set(HN_ITEM_URL.findall(line))
     for m in BARE_HN.finditer(plain):
-        if f"item?id={m.group(1)}" not in line:
+        if m.group(1) not in linked_hn_ids:
             hits.append("forwardable: HN 编号没有链接（用 https://news.ycombinator.com/item?id=<id>）")
             break
     if MOVING_BRANCH.search(line):
