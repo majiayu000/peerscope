@@ -39,3 +39,16 @@ def test_zero_latency_and_memory_remain_numeric(tmp_path):
     out = call_summary(tmp_path)
     assert out.returncode == 0, out.stderr
     assert "| 2 | 1.00 | 1.90 | 1.98 | - | 0.0 | 0 | 1.00x |" in out.stdout
+
+
+def test_markdown_label_values_keep_header_and_data_columns_aligned(tmp_path):
+    out = call_summary(
+        tmp_path, product="Desktop|Preview", scenario="local\r\nbatch",
+        load="a\\|b", version="RC&1\rupdated",
+    )
+    assert out.returncode == 0, out.stderr
+    heading, divider, row = out.stdout.splitlines()
+    assert all(len(line.split("|")) == 15 for line in (heading, divider, row))
+    assert heading.endswith("p50 vs Desktop&#124;Preview |")
+    assert row.startswith("| local batch | a&#92;&#124;b | 1 | Desktop&#124;Preview | RC&amp;1 updated |")
+    assert row.endswith("| 1.00x |")
