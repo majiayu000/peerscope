@@ -137,11 +137,11 @@ def main():
             allowed_tools: {TOOLS}
             ---
 
-            """) + c["prompt"] + TAIL + "\n")
-        (d / "graders" / "report-exists.md").write_text("---\ntype: file_exists\npath: REPORT.md\n---\n")
+            """) + c["prompt"] + TAIL + "\n", encoding="utf-8")
+        (d / "graders" / "report-exists.md").write_text("---\ntype: file_exists\npath: REPORT.md\n---\n", encoding="utf-8")
         for g, crit in c["graders"].items():
             (d / "graders" / f"{g}.md").write_text(
-                "---\ntype: llm\nfocus:\n  source: file\n  path: REPORT.md\n---\n\n" + crit + "\n")
+                "---\ntype: llm\nfocus:\n  source: file\n  path: REPORT.md\n---\n\n" + crit + "\n", encoding="utf-8")
     print(f"{len(CASES)} cases -> {ROOT}")
 
 if __name__ == "__main__":
