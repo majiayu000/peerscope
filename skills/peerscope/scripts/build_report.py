@@ -265,7 +265,7 @@ div.onpointermove=e=>{if(!drag)return;const r=wrap.getBoundingClientRect();st.sp
 function syncVideos(view,s){const vids=[...view.querySelectorAll('video')];const ctl=document.getElementById('vctl');ctl.style.display=vids.length?'flex':'none';if(!vids.length)return;const m=vids[0];const fps=s.fps||30;
 vids.forEach(v=>{v.loop=true});m.ontimeupdate=()=>{vids.slice(1).forEach(v=>{if(Math.abs(v.currentTime-m.currentTime)>0.05)v.currentTime=m.currentTime});ctl.querySelector('.t').textContent=m.currentTime.toFixed(2)+'s'};
 ctl.querySelector('[data-c=play]').onclick=()=>{const p=m.paused;vids.forEach(v=>{v.currentTime=m.currentTime;p?v.play().catch(()=>{}):v.pause()})};
-ctl.querySelector('[data-c=prev]').onclick=()=>{vids.forEach(v=>{v.pause();v.currentTime=Math.max(0,m.currentTime-1/fps)})};
+ctl.querySelector('[data-c=prev]').onclick=()=>{const t=Math.max(0,m.currentTime-1/fps);vids.forEach(v=>{v.pause();v.currentTime=t})};
 ctl.querySelector('[data-c=next]').onclick=()=>{const t=m.currentTime+1/fps;vids.forEach(v=>{v.pause();v.currentTime=t})};
 ctl.querySelector('[data-c=start]').onclick=()=>{vids.forEach(v=>{v.pause();v.currentTime=0})}}
 function lightbox(src){const lb=document.getElementById('lb');lb.querySelector('.c').innerHTML=isVid(src)?`<video src="${src}" controls autoplay muted></video>`:`<img src="${src}">`;lb.classList.add('on')}
