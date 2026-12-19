@@ -342,7 +342,7 @@ def main() -> int:
     missing = [i.get("src") for s in data.get("samples", []) for i in [s.get("input")] + s.get("variants", [])
                if i and i.get("src") and not re.match(r"^https?://", i["src"]) and not (rdir / i["src"]).is_file()]
     out = build(rdir, a.title, a.copy_media, data=data)
-    print(json.dumps({"report": str(out), "samples": len(data.get("samples", [])), "missing_media": missing}, ensure_ascii=False))
+    print(json.dumps({"report": str(out), "samples": len(data.get("samples", [])), "missing_media": missing}))
     return 0
 
 

@@ -38,3 +38,15 @@ def test_report_files_under_ascii_locale(tmp_path, title, heading):
     rendered = reference.decode("utf-8")
     assert f"<title>{title}</title>" in rendered
     assert f"<h2>{heading}</h2>" in rendered
+
+
+def test_missing_unicode_media_receipt_on_ascii_stdout(tmp_path):
+    missing = "media/夜景.png"
+    data = {"samples": [{"id": "s1", "input": {"src": missing}, "variants": []}]}
+    (tmp_path / "report.json").write_text(json.dumps(data), encoding="utf-8")
+    env = {**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0",
+           "PYTHONCOERCECLOCALE": "0", "PYTHONIOENCODING": "ascii:strict"}
+    run = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], env=env, capture_output=True)
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout.decode("ascii"))["missing_media"] == [missing]
+    assert (tmp_path / "report.html").is_file()
