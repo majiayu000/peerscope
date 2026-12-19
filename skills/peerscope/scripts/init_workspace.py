@@ -15,6 +15,7 @@ for the same round, or standard for a new round.
 import argparse
 import datetime as dt
 import json
+import os
 import pathlib
 import shutil
 import sys
@@ -46,11 +47,19 @@ def main() -> int:
     ap.add_argument("--date", default=dt.date.today().strftime("%Y%m%d"))
     a = ap.parse_args()
 
+    # Unix decodes argv with surrogateescape when the filesystem locale is
+    # ASCII. Recover UTF-8 product names without touching normal Unicode.
+    if any("\udc80" <= ch <= "\udcff" for ch in a.name):
+        try:
+            a.name = os.fsencode(a.name).decode("utf-8")
+        except UnicodeError:
+            ap.error("--name must be valid UTF-8")
+
     root = pathlib.Path(a.root).expanduser().resolve()
     (root / "competitors").mkdir(parents=True, exist_ok=True)
     state_path = root / "state.json"
     if state_path.exists():
-        state = json.loads(state_path.read_text())
+        state = json.loads(state_path.read_text(encoding="utf-8"))
         resumed = True
     else:
         state = {
@@ -86,14 +95,14 @@ def main() -> int:
     for name in ("00-README.md",) if a.stage == "G" or tier == "quick" or a.plan else ("00-README.md", "02-my-plan.md"):
         dst = rdir / name
         if not dst.exists():
-            dst.write_text(f"# {a.name} — {name[3:-3]} — {round_id}\n")
+            dst.write_text(f"# {a.name} — {name[3:-3]} — {round_id}\n", encoding="utf-8")
 
     if a.stage != "G":
         state["stage"] = int(a.stage)
     tiers[round_id] = tier
     if round_id not in state["rounds"]:
         state["rounds"].append(round_id)
-    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
+    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     prev = [r for r in state["rounds"] if r != round_id]
     print(json.dumps({
