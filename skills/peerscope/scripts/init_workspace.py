@@ -15,6 +15,7 @@ for the same round, or standard for a new round.
 import argparse
 import datetime as dt
 import json
+import os
 import pathlib
 import shutil
 import sys
@@ -45,6 +46,14 @@ def main() -> int:
     ap.add_argument("--plan", action="store_true", help="plan round: only 00-README is created (no empty 01-03 templates)")
     ap.add_argument("--date", default=dt.date.today().strftime("%Y%m%d"))
     a = ap.parse_args()
+
+    # Unix decodes argv with surrogateescape when the filesystem locale is
+    # ASCII. Recover UTF-8 product names without touching normal Unicode.
+    if any("\udc80" <= ch <= "\udcff" for ch in a.name):
+        try:
+            a.name = os.fsencode(a.name).decode("utf-8")
+        except UnicodeError:
+            ap.error("--name must be valid UTF-8")
 
     root = pathlib.Path(a.root).expanduser().resolve()
     (root / "competitors").mkdir(parents=True, exist_ok=True)

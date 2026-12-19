@@ -28,3 +28,27 @@ def test_init_and_resume_unicode_workspace_under_ascii_locale(tmp_path):
     assert second.returncode == 0, second.stderr
     assert json.loads(second.stdout)["resumed"] is True
     assert (state.read_bytes(), readme.read_bytes()) == baseline
+
+
+def test_init_with_surrogateescaped_utf8_name(tmp_path):
+    # Model the argv that CPython on Unix constructs under an ASCII locale.
+    script = """
+import runpy, sys
+path, product_hex, root = sys.argv[1:]
+product = bytes.fromhex(product_hex).decode("ascii", "surrogateescape")
+sys.argv = [path, root, "--stage", "1", "--name", product, "--date", "20261219"]
+runpy.run_path(path, run_name="__main__")
+"""
+    product = "示例 Café"
+    command = [sys.executable, "-c", script, str(SCRIPT), product.encode().hex(),
+               str(tmp_path / "valid")]
+    result = subprocess.run(command, capture_output=True, encoding="utf-8")
+    assert result.returncode == 0, result.stderr
+    state = tmp_path / "valid" / "state.json"
+    assert json.loads(state.read_text(encoding="utf-8"))["name"] == product
+
+    command[-2:] = ["ff", str(tmp_path / "invalid")]
+    bad = subprocess.run(command, capture_output=True, encoding="utf-8")
+    assert bad.returncode == 2
+    assert "--name must be valid UTF-8" in bad.stderr
+    assert not (tmp_path / "invalid").exists()
