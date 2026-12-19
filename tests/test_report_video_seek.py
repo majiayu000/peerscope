@@ -37,6 +37,8 @@ const document = {
 };
 """
     post = r"""
+assert.match(media({src:'https://example.test/clip.MP4?rev=2#t=1'}), /^<video /);
+assert.match(media({src:'https://example.test/chart.png?name=clip.mp4'}), /^<img /);
 const times = () => clips.map(v => v.currentTime);
 buttons['[data-c=next]'].onclick();
 assert.deepEqual(times(), [1.04, 1.04, 1.04], 'step forward once');
