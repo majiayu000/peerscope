@@ -148,7 +148,7 @@ def copy_media(rdir: pathlib.Path, data: dict) -> None:
             if not item or not item.get("src") or re.match(r"^https?://", item["src"]):
                 continue
             src = (rdir / item["src"]).resolve()
-            if not src.exists():
+            if not src.is_file():
                 item["missing"] = True
                 continue
             dst = dst_root / s["id"] / src.name
@@ -168,7 +168,7 @@ def mark_missing(rdir: pathlib.Path, data: dict) -> None:
     for s in data.get("samples", []):
         for item in [s.get("input")] + list(s.get("variants", [])):
             if item and item.get("src") and not re.match(r"^https?://", item["src"]):
-                item["missing"] = item.get("missing") or not (rdir / item["src"]).exists()
+                item["missing"] = item.get("missing") or not (rdir / item["src"]).is_file()
 
 
 CSS = r"""
@@ -340,7 +340,7 @@ def main() -> int:
     data = read_report_data(rdir)
     # Record original source paths before the renderer rewrites copied media.
     missing = [i.get("src") for s in data.get("samples", []) for i in [s.get("input")] + s.get("variants", [])
-               if i and i.get("src") and not re.match(r"^https?://", i["src"]) and not (rdir / i["src"]).exists()]
+               if i and i.get("src") and not re.match(r"^https?://", i["src"]) and not (rdir / i["src"]).is_file()]
     out = build(rdir, a.title, a.copy_media, data=data)
     print(json.dumps({"report": str(out), "samples": len(data.get("samples", [])), "missing_media": missing}, ensure_ascii=False))
     return 0
