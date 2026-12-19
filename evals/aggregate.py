@@ -36,14 +36,21 @@ def checked_pair(case, labels, grades):
     return pair
 
 
+def read_eval_json(path):
+    try:
+        return json.loads(path.read_text())
+    except json.JSONDecodeError as exc:
+        sys.exit(f"{path.name}: {exc.msg} (line {exc.lineno}, column {exc.colno})")
+
+
 def main(run):
     run = pathlib.Path(run).expanduser()
-    key = json.loads((run / "blind-key.json").read_text())
+    key = read_eval_json(run / "blind-key.json")
     if not isinstance(key, dict) or not key:
         sys.exit("blind-key.json: expected at least one case")
     rows, tot = [], {"with": [0, 0, 0, 0], "without": [0, 0, 0, 0]}
     for case, labels in key.items():
-        g = json.loads((run / f"grade-{case}.json").read_text())
+        g = read_eval_json(run / f"grade-{case}.json")
         for arm, lab in checked_pair(case, labels, g).items():
             r = g[lab]
             passed = [k for k, v in r["grades"].items() if v["pass"]]

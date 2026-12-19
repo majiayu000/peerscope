@@ -66,3 +66,20 @@ def test_empty_run_is_not_a_score(tmp_path):
     assert result.returncode != 0 and "blind-key.json" in result.stderr
     assert "Traceback" not in result.stderr and not result.stdout
     assert not (tmp_path / "summary.json").exists()
+
+
+@pytest.mark.parametrize("filename", ["blind-key.json", "grade-demo.json"])
+def test_malformed_eval_json_reports_filename_without_replacing_summary(tmp_path, filename):
+    (tmp_path / "blind-key.json").write_text('{"demo":{"with":"X","without":"Y"}}')
+    (tmp_path / "grade-demo.json").write_text("{}")
+    (tmp_path / filename).write_text("{\ninvalid\n}")
+    summary = tmp_path / "summary.json"
+    summary.write_text("previous")
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], capture_output=True, text=True)
+
+    assert result.returncode != 0
+    assert filename in result.stderr and "line 2" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not result.stdout
+    assert summary.read_text() == "previous"
