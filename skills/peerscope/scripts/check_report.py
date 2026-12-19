@@ -99,19 +99,30 @@ def scan_line(line: str, has_legend: bool = True) -> list[str]:
 
 
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
 
 
 def prose_lines(text: str):
-    """Yield original line numbers, skipping matching Markdown fences."""
+    """Yield original prose lines, skipping fences within their quote container."""
     fence = None
+    fence_depth = 0
     for i, line in enumerate(text.splitlines(), 1):
-        match = FENCE.match(line)
+        pos = depth = 0
+        while (quote := QUOTE_MARKER.match(line, pos)):
+            pos = quote.end()
+            depth += 1
+        # A fence cannot continue outside its containing block quote.
+        if fence is not None and depth < fence_depth:
+            fence = None
+        match = FENCE.match(line[pos:])
         if fence is not None:
-            if match and match[1].startswith(fence) and not match[2].strip(" \t"):
+            if (depth == fence_depth and match and match[1].startswith(fence)
+                    and not match[2].strip(" \t")):
                 fence = None
             continue
         if match and (match[1][0] != "`" or "`" not in match[2]):
             fence = match[1]
+            fence_depth = depth
             continue
         yield i, line
 
