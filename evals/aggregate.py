@@ -47,6 +47,8 @@ def read_eval_json(path):
 
     try:
         return json.loads(path.read_text(), object_pairs_hook=unique_object)
+    except FileNotFoundError:
+        sys.exit(f"{path.name}: missing evaluation input")
     except json.JSONDecodeError as exc:
         sys.exit(f"{path.name}: {exc.msg} (line {exc.lineno}, column {exc.colno})")
 
