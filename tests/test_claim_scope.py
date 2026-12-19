@@ -58,3 +58,20 @@ def test_claim_scanner_ignores_fenced_examples_and_keeps_prose_locations(tmp_pat
         "report.md:1", "report.md:7", "report.md:11"
     ]
     assert "3 条强结论" in result.stderr
+
+
+@pytest.mark.parametrize(("body", "visible"), [
+    ("> 优势 [D1]\n> ````text\n> ```\n> 更快 [D2]\n> ````\n> 更好 [D3]\n", [1, 6]),
+    ("> > ~~~\n> > 更快 [D2]\n> 优势 [D1]\n更好 [D3]\n", [3, 4]),
+    ("> ~~~\n> > ~~~\n> 更快 [D2]\n> ~~~\n更好 [D3]\n", [5]),
+    ("```\n> ```\n更快 [D2]\n```\n更好 [D3]\n", [5]),
+    ("> ```\n> 更快 [D2]\n~~~\n优势 [D1]\n~~~\n更好 [D3]\n", [6]),
+])
+def test_claim_scanner_respects_blockquote_fence_boundaries(tmp_path, body, visible):
+    (tmp_path / "report.md").write_text(body, encoding="utf-8")
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert [line.split("\t", 1)[0] for line in result.stdout.splitlines()] == [
+        f"report.md:{n}" for n in visible
+    ]
