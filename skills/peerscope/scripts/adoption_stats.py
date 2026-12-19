@@ -176,18 +176,21 @@ def k_gh(n):
           'issues(states:OPEN){totalCount} pullRequests(states:OPEN){totalCount} releases{totalCount} '
           'defaultBranchRef{target{... on Commit{history(since:$s){totalCount}}}}}}')
     g = gh("graphql", "-f", f"query={gq}", "-F", f"o={o}", "-F", f"r={r}", "-F", f"s={since}")["data"]["repository"]
+    branch = g["defaultBranchRef"]
+    target = branch["target"] if branch else None
+    history = target.get("history") if target else None
     rows += [row("gh", n, "open_issues", g["issues"]["totalCount"], "now", base),
              row("gh", n, "open_prs", g["pullRequests"]["totalCount"], "now", base),
-             row("gh", n, "commits", g["defaultBranchRef"]["target"]["history"]["totalCount"], "90d", base, "default branch only")]
+             row("gh", n, "commits", history["totalCount"] if history is not None else None, "90d", base, "default branch only")]
     contrib = gh(f"repos/{n}/contributors?per_page=100")
-    counts = sorted((c.get("contributions", 0) for c in contrib), reverse=True)
+    counts = sorted((c.get("contributions", 0) for c in (contrib or [])), reverse=True)
     total, acc, bus = sum(counts), 0, 0
     for c in counts:
         acc += c
         bus += 1
         if acc >= total / 2:
             break
-    rows.append(row("gh", n, "bus_factor_50", bus, "top-100 contributors", base, "commit-count based"))
+    rows.append(row("gh", n, "bus_factor_50", bus if contrib is not None else None, "top-100 contributors", base, "commit-count based"))
     rel = gh(f"repos/{n}/releases?per_page=10")
     stable = [x for x in rel if not x.get("prerelease") and not x.get("draft")]
     if stable:
