@@ -37,8 +37,16 @@ def checked_pair(case, labels, grades):
 
 
 def read_eval_json(path):
+    def unique_object(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                sys.exit(f"{path.name}: duplicate JSON key {key!r}")
+            obj[key] = value
+        return obj
+
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(), object_pairs_hook=unique_object)
     except json.JSONDecodeError as exc:
         sys.exit(f"{path.name}: {exc.msg} (line {exc.lineno}, column {exc.colno})")
 
