@@ -282,7 +282,7 @@ tabs();renderCompare();
 
 def read_report_data(rdir: pathlib.Path) -> dict:
     config = rdir / "report.json"
-    return json.loads(config.read_text()) if config.exists() else {"samples": []}
+    return json.loads(config.read_text(encoding="utf-8")) if config.exists() else {"samples": []}
 
 
 def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | None = None) -> pathlib.Path:
@@ -291,7 +291,7 @@ def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | Non
         p = rdir / rel
         if not p.exists():
             continue
-        markdown = p.read_text()
+        markdown = p.read_text(encoding="utf-8")
         if markdown.strip():
             tid = f"t{len(tabs)}"
             tabs.append((tid, name))
@@ -326,7 +326,7 @@ def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | Non
 <script type="application/json" id="data">{data_json}</script>
 <script>{JS}</script></body></html>"""
     out = rdir / "report.html"
-    out.write_text(page)
+    out.write_text(page, encoding="utf-8")
     return out
 
 
