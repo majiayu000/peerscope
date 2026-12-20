@@ -263,7 +263,8 @@ view.querySelectorAll('.split img').forEach(i=>i.complete?size():i.onload=size);
 let drag=false;div.onpointerdown=e=>{drag=true;div.setPointerCapture(e.pointerId)};div.onpointerup=()=>{drag=false;save()};
 div.onpointermove=e=>{if(!drag)return;const r=wrap.getBoundingClientRect();st.split=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));apply()}}
 function syncVideos(view,s){const vids=[...view.querySelectorAll('video')];const ctl=document.getElementById('vctl');ctl.style.display=vids.length?'flex':'none';if(!vids.length)return;const m=vids[0];const fps=s.fps||30;
-vids.forEach(v=>{v.loop=true});m.ontimeupdate=()=>{vids.slice(1).forEach(v=>{if(Math.abs(v.currentTime-m.currentTime)>0.05)v.currentTime=m.currentTime});ctl.querySelector('.t').textContent=m.currentTime.toFixed(2)+'s'};
+const showTime=()=>{ctl.querySelector('.t').textContent=m.currentTime.toFixed(2)+'s'};showTime();
+vids.forEach(v=>{v.loop=true});m.ontimeupdate=()=>{if(!view.contains(m))return;vids.slice(1).forEach(v=>{if(Math.abs(v.currentTime-m.currentTime)>0.05)v.currentTime=m.currentTime});showTime()};
 ctl.querySelector('[data-c=play]').onclick=()=>{const p=m.paused;vids.forEach(v=>{v.currentTime=m.currentTime;p?v.play().catch(()=>{}):v.pause()})};
 ctl.querySelector('[data-c=prev]').onclick=()=>{const t=Math.max(0,m.currentTime-1/fps);vids.forEach(v=>{v.pause();v.currentTime=t})};
 ctl.querySelector('[data-c=next]').onclick=()=>{const t=m.currentTime+1/fps;vids.forEach(v=>{v.pause();v.currentTime=t})};
