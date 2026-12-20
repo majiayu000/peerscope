@@ -133,7 +133,7 @@ def test_first_theme_toggle_switches_away_from_system_theme(tmp_path):
     pre = r"""
 const assert = require('node:assert/strict');
 function openReport(systemDark) {
-const location = {hash:''};
+const location = {hash:'#mode=grid'};
 const window = {addEventListener(){}, matchMedia(query){
     assert.equal(query, '(prefers-color-scheme: dark)');
     return {matches:systemDark};
