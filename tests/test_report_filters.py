@@ -139,7 +139,7 @@ const window = {addEventListener(){}, matchMedia(query){
     return {matches:systemDark};
 }};
 const controls = {style:{}, querySelector:()=>({})};
-const view = {querySelectorAll:()=>[]};
+const view = {querySelector:()=>null, querySelectorAll:()=>[]};
 const widgets = {'.tags':{}, '.list':{}, '.view':view, '[data-blind]':{classList:{toggle(){}}}};
 const root = {querySelector:q=>widgets[q]||{}, querySelectorAll:()=>[]};
 const toggle = {};
