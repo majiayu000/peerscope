@@ -57,12 +57,12 @@ def main(argv):
             for h in out[q]:
                 points = "N/A" if h["points"] is None else h["points"]
                 print(f'{q[:20]:20} {points:>4} {h["num_comments"] or 0:>4} {(h["created_at"] or "")[:10]} {item_url(h["objectID"])} {(h["title"] or "")[:70]}')
-        dest.write_text(json.dumps(out, ensure_ascii=False, indent=1))
+        dest.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
         return 0
     dest.mkdir(parents=True, exist_ok=True)
     for sid in items:
         d = get(f"{API}/items/{sid}")
-        (dest / f"hn_{sid}.json").write_text(json.dumps(d, ensure_ascii=False))
+        (dest / f"hn_{sid}.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
         rows = list(flatten(d))
         print(f"## {item_url(sid)} {d.get('title')} ({len(rows)} comments)")
         for cid, depth, author, text in rows:
