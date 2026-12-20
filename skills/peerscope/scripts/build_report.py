@@ -229,7 +229,8 @@ function ar(s){const r=(s.input&&s.input.res||'16x9').split('x').map(Number);ret
 const allTags=[...new Set(S.flatMap(s=>s.tags||[]))];
 function visible(){return S.filter(s=>st.tags.every(t=>(s.tags||[]).includes(t)))}
 function renderCompare(){const root=document.getElementById('cmp');if(!root)return;const vis=visible();const s=vis.find(x=>x.id===st.s)||vis[0];if(s)st.s=s.id;
-root.querySelector('.tags').innerHTML=allTags.map(t=>`<button class="chip ${st.tags.includes(t)?'on':''}" data-tag="${t}">${t}</button>`).join('')+`<span class="help">${vis.length}/${S.length} 个样本</span>`;
+root.querySelector('.tags').innerHTML=allTags.map(t=>`<button class="chip ${st.tags.includes(t)?'on':''}" data-tag="${t}">${t}</button>`).join('')+(st.tags.length?'<button type="button" class="ctl" data-clear-tags>清除全部标签筛选</button>':'')+`<span class="help">${vis.length}/${S.length} 个样本</span>`;
+const clear=root.querySelector('[data-clear-tags]');if(clear)clear.onclick=()=>{st.tags=[];renderCompare();save()};
 root.querySelectorAll('[data-tag]').forEach(b=>b.onclick=()=>{const t=b.dataset.tag;st.tags=st.tags.includes(t)?st.tags.filter(x=>x!==t):[...st.tags,t];renderCompare();save()});
 root.querySelector('.list').innerHTML=vis.map(x=>`<div data-s="${x.id}" class="${x.id===st.s?'on':''}">${x.title||x.id}<small>${(x.tags||[]).join(' · ')}</small></div>`).join('');
 root.querySelectorAll('[data-s]').forEach(d=>d.onclick=()=>{st.s=d.dataset.s;renderCompare();save()});
