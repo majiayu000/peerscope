@@ -46,7 +46,7 @@ def read_eval_json(path):
         return obj
 
     try:
-        return json.loads(path.read_text(), object_pairs_hook=unique_object)
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
     except FileNotFoundError:
         sys.exit(f"{path.name}: missing evaluation input")
     except json.JSONDecodeError as exc:
@@ -72,7 +72,7 @@ def main(run):
         print("| " + " | ".join(map(str, r)) + " |")
     for arm, (p, n, u, k) in tot.items():
         print(f"\n{arm}: {p}/{n} ({p/n:.0%}), useful avg {u/k:.1f}")
-    (run / "summary.json").write_text(json.dumps({"rows": rows, "totals": tot}, ensure_ascii=False, indent=1))
+    (run / "summary.json").write_text(json.dumps({"rows": rows, "totals": tot}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
