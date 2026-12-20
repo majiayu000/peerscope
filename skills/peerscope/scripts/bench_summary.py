@@ -48,6 +48,8 @@ def main() -> int:
     groups = defaultdict(lambda: {"samples": [], "round_p50": [], "errors": 0, "rss": [], "version": set()})
     products = []
     for f in sorted(pathlib.Path(a.raw).rglob("*.json")):
+        if f.is_dir():
+            continue
         d = json.loads(f.read_text(encoding="utf-8"))
         raw_concurrency = d.get("concurrency")
         try:
