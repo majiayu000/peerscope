@@ -75,3 +75,16 @@ def test_claim_scanner_respects_blockquote_fence_boundaries(tmp_path, body, visi
     assert [line.split("\t", 1)[0] for line in result.stdout.splitlines()] == [
         f"report.md:{n}" for n in visible
     ]
+
+
+def test_claim_scanner_reads_utf8_report_under_ascii_locale(tmp_path):
+    import os
+
+    (tmp_path / "report.md").write_text("摘要\n更快 [E1]\n", encoding="utf-8")
+    env = dict(os.environ, LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0",
+               PYTHONIOENCODING="utf-8")
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, encoding="utf-8", env=env)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "report.md:2\t[[E1]]\t更快 [E1]\n"
+    assert "1 条强结论" in result.stderr
