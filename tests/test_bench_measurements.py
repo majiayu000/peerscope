@@ -106,3 +106,14 @@ def test_benchmark_reports_missing_group_field(tmp_path, field):
     assert not out.stdout
     assert f"incomplete.json: missing required field '{field}'" in out.stderr
     assert "Traceback" not in out.stderr
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("scenario", []), ("scenario", 17), ("product", {}), ("product", "  "),
+])
+def test_benchmark_rejects_invalid_group_labels(tmp_path, field, value):
+    out = call_summary(tmp_path, **{field: value})
+    assert out.returncode == 1
+    assert not out.stdout
+    assert f"round.json: {field} must be a nonblank string" in out.stderr
+    assert "Traceback" not in out.stderr

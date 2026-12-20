@@ -79,6 +79,11 @@ def main() -> int:
             if field not in d:
                 print(f"{f}: missing required field {field!r}", file=sys.stderr)
                 return 1
+        for field in ("scenario", "product"):
+            label = d[field]
+            if not isinstance(label, str) or not label.strip():
+                print(f"{f}: {field} must be a nonblank string", file=sys.stderr)
+                return 1
         key = (d["scenario"], str(d["load"]), concurrency, d["product"])
         g = groups[key]
         s = d.get("samples_ms", [])
