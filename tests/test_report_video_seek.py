@@ -28,7 +28,7 @@ const window = {addEventListener(){}};
 const buttons = {};
 const controls = {style:{}, querySelector: q => buttons[q] ??= {}};
 const clips = [1, 1, 1].map(currentTime => ({currentTime, paused:false, pause(){this.paused=true}}));
-const view = {querySelectorAll: q => q === 'video' ? clips : []};
+const view = {querySelectorAll: q => q === 'video' ? clips : [], contains: clip => clips.includes(clip)};
 const widgets = {'.tags':{}, '.list':{}, '.view':view, '[data-blind]':{classList:{toggle(){}}}};
 const root = {querySelector: q => widgets[q] || {}, querySelectorAll: () => []};
 const document = {
@@ -49,6 +49,19 @@ assert.ok(clips.every(v => v.paused));
 clips.forEach((v, i) => {v.currentTime=.02+i});
 buttons['[data-c=prev]'].onclick();
 assert.deepEqual(times(), [0, 0, 0], 'clamp all clips at zero');
+const old=clips[0];
+old.currentTime=4;
+old.ontimeupdate();
+assert.equal(buttons['.t'].textContent,'4.00s');
+clips.splice(0,clips.length,{currentTime:0});
+syncVideos(view,{});
+assert.equal(buttons['.t'].textContent,'0.00s');
+old.currentTime=5;
+old.ontimeupdate();
+assert.equal(buttons['.t'].textContent,'0.00s');
+clips[0].currentTime=1;
+clips[0].ontimeupdate();
+assert.equal(buttons['.t'].textContent,'1.00s');
 """
     result = subprocess.run(["node", "-"], input=f"const raw={json.dumps(data)};\n" + pre + script + post,
                             capture_output=True, text=True)
