@@ -72,3 +72,20 @@ def test_benchmark_walks_json_named_directories_without_reading_them(tmp_path):
     nested = subprocess.run(command, capture_output=True, text=True)
     assert nested.returncode == 0, nested.stderr
     assert nested.stdout == baseline.stdout
+
+
+def test_benchmark_distinguishes_non_directory_inputs_from_empty_directory(tmp_path):
+    source = tmp_path / "sample.json"
+    source.write_text("{}", encoding="utf-8")
+    command = [sys.executable, str(SCRIPT)]
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    for invalid in (source, tmp_path / "missing"):
+        result = subprocess.run(command + [str(invalid)], capture_output=True, text=True)
+        assert result.returncode == 1
+        assert not result.stdout
+        assert result.stderr.strip() == f"{invalid}: expected a benchmark raw directory"
+    result = subprocess.run(command + [str(empty)], capture_output=True, text=True)
+    assert result.returncode == 1
+    assert not result.stdout
+    assert result.stderr.strip() == "no raw files found"
