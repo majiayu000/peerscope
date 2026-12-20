@@ -50,3 +50,14 @@ def test_missing_unicode_media_receipt_on_ascii_stdout(tmp_path):
     assert run.returncode == 0, run.stderr
     assert json.loads(run.stdout.decode("ascii"))["missing_media"] == [missing]
     assert (tmp_path / "report.html").is_file()
+
+
+def test_inline_code_stays_literal_when_rendering_evidence():
+    import runpy
+
+    inline = runpy.run_path(str(SCRIPT))["inline"]
+    result = inline('**Use `x`**: `[E4] **draft** <sample>` vs [E4]')
+    assert result == (
+        '<strong>Use <code>x</code></strong>: <code>[E4] **draft** &lt;sample&gt;</code>'
+        ' vs <span class="ev ev-E4">E4</span>'
+    )

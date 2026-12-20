@@ -44,13 +44,22 @@ MD_FILES = [("结论", "00-README.md"), ("竞品调研", "01-competitor-research
 
 def inline(s: str) -> str:
     s = html.escape(s)
-    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    prefix = "\x00C"
+    while prefix in s:
+        prefix += "C"
+    spans = []
+
+    def keep(match):
+        spans.append(match[1])
+        return f"{prefix}{len(spans) - 1};"
+
+    s = re.sub(r"`([^`]+)`", keep, s)
     s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
     s = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r'<a href="\2" target="_blank" rel="noopener">\1</a>', s)
     s = re.sub(r"\[(E[0-5]|D[0-4])\]", r'<span class="ev ev-\1">\1</span>', s)
     for word, cls in (("优势", "win"), ("持平", "tie"), ("缺口", "gap"), ("不可验证", "na"), ("不可比", "na")):
         s = s.replace(word, f'<span class="v v-{cls}">{word}</span>')
-    return s
+    return re.sub(re.escape(prefix) + r"(\d+);", lambda m: f"<code>{spans[int(m[1])]}</code>", s)
 
 
 def table_cells(line: str) -> list[str]:
