@@ -58,3 +58,64 @@ assert.equal(controls.style.display, 'flex');
 """
     subprocess.run(["node", "-"], input=f"const raw={json.dumps(data)};\n" + pre + script + post,
                    text=True, check=True)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js to run the embedded viewer")
+def test_tag_hash_roundtrips_commas(tmp_path):
+    samples = [
+        {"id": "literal", "title": "literal", "tags": ["night,rain", "夜景 & +%="],
+         "input": {"src": "clip.png"}},
+        {"id": "separate", "title": "separate", "tags": ["night", "rain", "夜景 & +%="],
+         "input": {"src": "clip.png"}},
+    ]
+    (tmp_path / "clip.png").touch()
+    (tmp_path / "report.json").write_text(json.dumps({"samples": samples}))
+    subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], check=True)
+    page = (tmp_path / "report.html").read_text(encoding="utf-8")
+    data, script = re.findall(r"<script[^>]*>(.*?)</script>", page, flags=re.S)
+    pre = r"""
+const assert = require('node:assert/strict');
+function openReport(hash='#mode=grid&zoom=2') {
+const location = {hash};
+const history = {replaceState: (_, __, fragment) => { location.hash = fragment }};
+const window = {addEventListener(){}};
+const controls = {style:{}, querySelector: () => ({})};
+const view = {querySelectorAll: () => []};
+const widgets = {'.tags':{}, '.list':{}, '.view':view, '[data-blind]':{classList:{toggle(){}}}};
+const chips = [...new Set(JSON.parse(raw).samples.flatMap(s=>s.tags))].map(tag=>({dataset:{tag}}));
+const root = {querySelector: q => widgets[q] || {}, querySelectorAll: q=>q==='[data-tag]'?chips:[]};
+const document = {
+    getElementById: id => ({cmp:root, vctl:controls, data:{textContent:raw}}[id] || {}),
+    querySelector: () => ({dataset:{t:'cmp'}}), querySelectorAll: () => [], addEventListener(){}
+};
+"""
+    post = r"""
+return {
+    click(tag){chips.find(b=>b.dataset.tag===tag).onclick()},
+    get hash(){return location.hash},
+    get tags(){return st.tags},
+    get ids(){return Array.from(widgets['.list'].innerHTML.matchAll(/data-s="([^"]+)"/g),m=>m[1])},
+    get zoom(){return st.zoom}
+};
+}
+const literal = openReport();
+literal.click('night,rain');
+literal.click('夜景 & +%=');
+assert.deepEqual(literal.ids, ['literal']);
+const reloaded = openReport(literal.hash);
+assert.deepEqual(reloaded.tags, ['night,rain', '夜景 & +%=']);
+assert.deepEqual(reloaded.ids, ['literal']);
+assert.equal(reloaded.zoom, 2);
+const separate = openReport();
+separate.click('night');
+separate.click('rain');
+assert.deepEqual(openReport(separate.hash).ids, ['separate']);
+separate.click('night');
+separate.click('rain');
+assert.deepEqual(openReport(separate.hash).tags, []);
+const legacy = openReport('#mode=grid&tags=night%2Crain&zoom=2');
+assert.deepEqual(legacy.tags, ['night', 'rain']);
+assert.deepEqual(legacy.ids, ['separate']);
+"""
+    subprocess.run(["node", "-"], input=f"const raw={json.dumps(data)};\n" + pre + script + post,
+                   text=True, check=True)
