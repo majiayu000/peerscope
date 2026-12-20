@@ -57,3 +57,18 @@ def test_unknown_baseline_fails_without_a_misleading_table(tmp_path):
     assert unknown.returncode == 1
     assert not unknown.stdout
     assert "unknown baseline 'bsae'" in unknown.stderr
+
+
+def test_benchmark_walks_json_named_directories_without_reading_them(tmp_path):
+    row = {"product": "base", "scenario": "batch", "load": "1KB",
+           "concurrency": 1, "samples_ms": [10]}
+    source = tmp_path / "sample.json"
+    source.write_text(json.dumps(row), encoding="utf-8")
+    command = [sys.executable, str(SCRIPT), str(tmp_path)]
+    baseline = subprocess.run(command, capture_output=True, text=True, check=True)
+    folder = tmp_path / "batch.json"
+    folder.mkdir()
+    source.rename(folder / source.name)
+    nested = subprocess.run(command, capture_output=True, text=True)
+    assert nested.returncode == 0, nested.stderr
+    assert nested.stdout == baseline.stdout
