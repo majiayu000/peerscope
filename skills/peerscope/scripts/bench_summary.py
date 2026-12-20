@@ -70,6 +70,10 @@ def main() -> int:
                 isinstance(raw_concurrency, float) and raw_concurrency != concurrency):
             print(f"{f}: concurrency must be a positive integer", file=sys.stderr)
             return 1
+        for field in ("scenario", "load", "product"):
+            if field not in d:
+                print(f"{f}: missing required field {field!r}", file=sys.stderr)
+                return 1
         key = (d["scenario"], str(d["load"]), concurrency, d["product"])
         g = groups[key]
         s = d.get("samples_ms", [])
