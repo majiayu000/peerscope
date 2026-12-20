@@ -90,3 +90,19 @@ def test_benchmark_reports_unreadable_record_without_partial_table(tmp_path, dat
     assert not out.stdout
     assert "second.json" in out.stderr and diagnostic in out.stderr
     assert "Traceback" not in out.stderr
+
+
+@pytest.mark.parametrize("field", ["scenario", "load", "product"])
+def test_benchmark_reports_missing_group_field(tmp_path, field):
+    assert call_summary(tmp_path).returncode == 0
+    path = tmp_path / "incomplete.json"
+    row = {"product": "candidate", "scenario": "batch", "load": "normal",
+           "concurrency": 1, "samples_ms": [2]}
+    del row[field]
+    path.write_text(json.dumps(row), encoding="utf-8")
+    out = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                         capture_output=True, text=True)
+    assert out.returncode == 1
+    assert not out.stdout
+    assert f"incomplete.json: missing required field '{field}'" in out.stderr
+    assert "Traceback" not in out.stderr
