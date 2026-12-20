@@ -73,3 +73,20 @@ def test_benchmark_preserves_valid_concurrency(tmp_path, value):
     out = call_summary(tmp_path, concurrency=value)
     assert out.returncode == 0, out.stderr
     assert "| batch | normal | 2 | baseline |" in out.stdout
+
+
+@pytest.mark.parametrize(("data", "diagnostic"), [
+    ('{\n  "product":\n}'.encode(), "line 3, column 1"),
+    (b'{"product":"\xff"}', "expected UTF-8"),
+    (b'[]', "expected a JSON object"),
+])
+def test_benchmark_reports_unreadable_record_without_partial_table(tmp_path, data, diagnostic):
+    assert call_summary(tmp_path).returncode == 0
+    bad = tmp_path / "second.json"
+    bad.write_bytes(data)
+    out = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                         capture_output=True, text=True)
+    assert out.returncode == 1
+    assert not out.stdout
+    assert "second.json" in out.stderr and diagnostic in out.stderr
+    assert "Traceback" not in out.stderr
