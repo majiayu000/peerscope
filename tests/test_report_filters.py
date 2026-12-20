@@ -123,7 +123,10 @@ assert.deepEqual(legacy.ids, ['separate']);
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js to run the embedded viewer")
 def test_first_theme_toggle_switches_away_from_system_theme(tmp_path):
-    (tmp_path / "report.json").write_text(json.dumps({"samples": []}))
+    (tmp_path / "clip.png").touch()
+    (tmp_path / "report.json").write_text(json.dumps({
+        "samples": [{"id": "sample", "title": "sample", "input": {"src": "clip.png"}}],
+    }))
     subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], check=True)
     page = (tmp_path / "report.html").read_text(encoding="utf-8")
     data, script = re.findall(r"<script[^>]*>(.*?)</script>", page, flags=re.S)
