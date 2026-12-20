@@ -1,3 +1,5 @@
+import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -29,8 +31,32 @@ printf '%s' '[{"number":1,"title":"A","state":"OPEN","createdAt":"2026-01-01T00:
     monkeypatch.setenv("PATH", str(tmp_path))
     proc = subprocess.run([sys.executable, SCRIPT, "example/repo", "--sample-comments", "0"],
                           capture_output=True, text=True, check=True)
-    import json
     stats = json.loads(proc.stdout)
     assert stats["open"] == 1
     assert stats["first_response_sample_size"] == 0
     assert stats["median_hours_first_response_sampled"] is None
+
+
+def test_first_response_ignores_the_issue_opener(tmp_path, monkeypatch):
+    def comment(login, hour):
+        return {"author": {"login": login}, "createdAt": f"2026-01-01T{hour:02}:00:00Z"}
+
+    issues = [
+        {"number": number, "title": f"Issue {number}", "state": "OPEN",
+         "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
+         "url": f"https://example.invalid/{number}", "author": {"login": "octo"},
+         "comments": comments}
+        for number, comments in [(1, [comment("OCTO", 1), comment("reader", 8)]),
+                                 (2, [comment("octo", 3)])]
+    ]
+    gh = tmp_path / "gh"
+    gh.write_text("#!/bin/sh\ncase \"$*\" in *title,author,state*) ;; *) exit 2;; esac\n"
+                  f"printf '%s' {shlex.quote(json.dumps(issues))}\n")
+    gh.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    proc = subprocess.run([sys.executable, SCRIPT, "example/repo"],
+                          capture_output=True, text=True, check=True)
+    stats = json.loads(proc.stdout)
+    assert stats["fetched"] == stats["open"] == 2
+    assert stats["first_response_sample_size"] == 1
+    assert stats["median_hours_first_response_sampled"] == 8.0
