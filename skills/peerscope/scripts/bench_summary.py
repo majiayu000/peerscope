@@ -45,9 +45,14 @@ def main() -> int:
     ap.add_argument("--baseline", help="product used as 1.0x reference (default: first product seen)")
     a = ap.parse_args()
 
+    raw = pathlib.Path(a.raw)
+    if not raw.is_dir():
+        print(f"{a.raw}: expected a benchmark raw directory", file=sys.stderr)
+        return 1
+
     groups = defaultdict(lambda: {"samples": [], "round_p50": [], "errors": 0, "rss": [], "version": set()})
     products = []
-    for f in sorted(pathlib.Path(a.raw).rglob("*.json")):
+    for f in sorted(raw.rglob("*.json")):
         if f.is_dir():
             continue
         try:
