@@ -1,5 +1,6 @@
 """Exercise the documented desktop scoring command with synthetic judge data."""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -131,3 +132,25 @@ def test_missing_eval_input_does_not_publish_partial_scores(tmp_path, filename):
     assert result.stderr.strip() == f"{filename}: missing evaluation input"
     assert not result.stdout
     assert summary.read_text(encoding="utf-8") == "previous"
+
+
+@pytest.mark.parametrize("literal_input", [True, False])
+def test_eval_files_are_utf8_independent_of_locale(tmp_path, literal_input):
+    key = {"demo": {"with": "X", "without": "Y"}}
+    x = {"grades": {"résumé": {"pass": False}}, "useful": 3}
+    y = {"grades": {"résumé": {"pass": True}}, "useful": 5}
+    (tmp_path / "blind-key.json").write_text(json.dumps(key), encoding="utf-8")
+    (tmp_path / "grade-demo.json").write_text(
+        json.dumps({"X": x, "Y": y}, ensure_ascii=not literal_input), encoding="utf-8"
+    )
+    env = dict(os.environ, LC_ALL="C", PYTHONCOERCECLOCALE="0",
+               PYTHONUTF8="0", PYTHONIOENCODING="utf-8")
+    args = [sys.executable, str(SCRIPT), str(tmp_path)]
+    control = subprocess.run(args, capture_output=True, env=dict(env, PYTHONUTF8="1"))
+    assert control.returncode == 0, control.stderr
+    expected = (tmp_path / "summary.json").read_bytes()
+    result = subprocess.run(args, capture_output=True, env=env)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == control.stdout
+    assert (tmp_path / "summary.json").read_bytes() == expected
+    assert "résumé" in expected.decode("utf-8")
