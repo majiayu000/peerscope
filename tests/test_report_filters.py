@@ -83,7 +83,11 @@ const controls = {style:{}, querySelector: () => ({})};
 const view = {querySelectorAll: () => []};
 const widgets = {'.tags':{}, '.list':{}, '.view':view, '[data-blind]':{classList:{toggle(){}}}};
 const chips = [...new Set(JSON.parse(raw).samples.flatMap(s=>s.tags))].map(tag=>({dataset:{tag}}));
-const root = {querySelector: q => widgets[q] || {}, querySelectorAll: q=>q==='[data-tag]'?chips:[]};
+const clear = {};
+const root = {
+    querySelector: q => q==='[data-clear-tags]' ? (widgets['.tags'].innerHTML.includes(' data-clear-tags>') ? clear : null) : widgets[q] || {},
+    querySelectorAll: q=>q==='[data-tag]'?chips:[]
+};
 const document = {
     getElementById: id => ({cmp:root, vctl:controls, data:{textContent:raw}}[id] || {}),
     querySelector: () => ({dataset:{t:'cmp'}}), querySelectorAll: () => [], addEventListener(){}
@@ -92,6 +96,7 @@ const document = {
     post = r"""
 return {
     click(tag){chips.find(b=>b.dataset.tag===tag).onclick()},
+    get clearButton(){return root.querySelector('[data-clear-tags]')},
     get hash(){return location.hash},
     get tags(){return st.tags},
     get ids(){return Array.from(widgets['.list'].innerHTML.matchAll(/data-s="([^"]+)"/g),m=>m[1])},
@@ -116,6 +121,21 @@ assert.deepEqual(openReport(separate.hash).tags, []);
 const legacy = openReport('#mode=grid&tags=night%2Crain&zoom=2');
 assert.deepEqual(legacy.tags, ['night', 'rain']);
 assert.deepEqual(legacy.ids, ['separate']);
+// A saved link may reference a tag removed when the report was regenerated.
+for (const filter of ['tag=retired', 'tags=night,retired']) {
+    const stale = openReport('#mode=grid&zoom=2&s=separate&'+filter);
+    assert.deepEqual(stale.ids, []);
+    assert.ok(stale.clearButton);
+    stale.clearButton.onclick();
+    assert.deepEqual(stale.ids, ['literal', 'separate']);
+    assert.equal(stale.clearButton, null);
+    const restored = openReport(stale.hash);
+    assert.deepEqual(restored.tags, []);
+    assert.deepEqual(restored.ids, ['literal', 'separate']);
+    assert.equal(restored.zoom, 2);
+    assert.match(stale.hash, /(?:#|&)mode=grid(?:&|$)/);
+    assert.match(stale.hash, /(?:#|&)s=separate(?:&|$)/);
+}
 """
     subprocess.run(["node", "-"], input=f"const raw={json.dumps(data)};\n" + pre + script + post,
                    text=True, check=True)
