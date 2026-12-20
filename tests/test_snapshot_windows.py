@@ -30,3 +30,20 @@ def test_derived_rows_distinguish_source_windows(monkeypatch, capsys, tmp_path, 
     saved = list(map(json.loads, (tmp_path / "crate_demo.jsonl").read_text().splitlines()))
     assert [r["window"] for r in saved] == ["all-time", "90d"] * 2
     assert all("source_window" not in r for r in saved)
+
+
+def test_snapshot_deltas_do_not_treat_booleans_as_measurements(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    import adoption_stats as stats
+
+    def snapshot(stamp, values):
+        return [
+            {"metric": key, "window": "now", "fetched_at": stamp, "value": value}
+            for key, value in values.items()
+        ]
+
+    prev = snapshot("2026-10-01T00:00:00+00:00", {"old_flag": True, "new_flag": 0, "real": 3})
+    cur = snapshot("2026-10-03T00:00:00+00:00", {"old_flag": 5, "new_flag": False, "real": 0})
+    assert [(r["metric"], r["value"]) for r in stats.snapshot_deltas(prev, cur)] == [
+        ("real_delta", -3), ("real_per_day", -1.5),
+    ]

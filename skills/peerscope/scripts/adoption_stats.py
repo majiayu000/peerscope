@@ -268,7 +268,8 @@ def snapshot_deltas(prev: list, cur: list) -> list:
     out = []
     for r in cur:
         p = idx.get((r["metric"], r["window"]))
-        if not p or not isinstance(r["value"], (int, float)) or not isinstance(p["value"], (int, float)):
+        # bool is an int subclass, but a source flag is not a measurement.
+        if not p or any(type(v) not in (int, float) for v in (r["value"], p["value"])):
             continue
         days = (dt.datetime.fromisoformat(r["fetched_at"]) - dt.datetime.fromisoformat(p["fetched_at"])).total_seconds() / 86400
         delta = r["value"] - p["value"]
