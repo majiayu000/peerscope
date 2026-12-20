@@ -50,7 +50,17 @@ def main() -> int:
     for f in sorted(pathlib.Path(a.raw).rglob("*.json")):
         if f.is_dir():
             continue
-        d = json.loads(f.read_text(encoding="utf-8"))
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            print(f"{f}: {exc.msg} (line {exc.lineno}, column {exc.colno})", file=sys.stderr)
+            return 1
+        except UnicodeDecodeError:
+            print(f"{f}: expected UTF-8 JSON", file=sys.stderr)
+            return 1
+        if not isinstance(d, dict):
+            print(f"{f}: expected a JSON object", file=sys.stderr)
+            return 1
         raw_concurrency = d.get("concurrency")
         try:
             concurrency = int(raw_concurrency)
