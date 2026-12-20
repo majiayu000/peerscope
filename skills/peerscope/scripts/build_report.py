@@ -284,7 +284,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementB
 const cmp=document.getElementById('cmp');if(cmp){cmp.querySelector('[data-blind]').onclick=()=>{st.blind=st.blind?0:1;renderCompare();save()};
 cmp.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{st.zoom=Math.max(.25,Math.min(8,+(st.zoom*(+b.dataset.z)).toFixed(3)));renderCompare();save()});
 cmp.querySelector('[data-export]').onclick=exportVotes}
-document.querySelector('[data-theme-toggle]').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'};
+document.querySelector('[data-theme-toggle]').onclick=()=>{const r=document.documentElement;const dark=r.dataset.theme?r.dataset.theme==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=dark?'light':'dark'};
 window.addEventListener('hashchange',()=>{Object.assign(st,parseHash());tabs();renderCompare()});
 tabs();renderCompare();
 """

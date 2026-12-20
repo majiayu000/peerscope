@@ -119,3 +119,46 @@ assert.deepEqual(legacy.ids, ['separate']);
 """
     subprocess.run(["node", "-"], input=f"const raw={json.dumps(data)};\n" + pre + script + post,
                    text=True, check=True)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js to run the embedded viewer")
+def test_first_theme_toggle_switches_away_from_system_theme(tmp_path):
+    (tmp_path / "clip.png").touch()
+    (tmp_path / "report.json").write_text(json.dumps({
+        "samples": [{"id": "sample", "title": "sample", "input": {"src": "clip.png"}}],
+    }))
+    subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], check=True)
+    page = (tmp_path / "report.html").read_text(encoding="utf-8")
+    data, script = re.findall(r"<script[^>]*>(.*?)</script>", page, flags=re.S)
+    pre = r"""
+const assert = require('node:assert/strict');
+function openReport(systemDark) {
+const location = {hash:'#mode=grid'};
+const window = {addEventListener(){}, matchMedia(query){
+    assert.equal(query, '(prefers-color-scheme: dark)');
+    return {matches:systemDark};
+}};
+const controls = {style:{}, querySelector:()=>({})};
+const view = {querySelector:()=>null, querySelectorAll:()=>[]};
+const widgets = {'.tags':{}, '.list':{}, '.view':view, '[data-blind]':{classList:{toggle(){}}}};
+const root = {querySelector:q=>widgets[q]||{}, querySelectorAll:()=>[]};
+const toggle = {};
+const document = {
+    documentElement:{dataset:{}},
+    getElementById:id=>({cmp:root, vctl:controls, data:{textContent:raw}}[id]||{}),
+    querySelector:q=>q==='[data-theme-toggle]'?toggle:{dataset:{t:'cmp'}},
+    querySelectorAll:()=>[], addEventListener(){}
+};
+"""
+    post = r"""
+return {toggle(){toggle.onclick();return document.documentElement.dataset.theme}};
+}
+const dark = openReport(true);
+assert.equal(dark.toggle(), 'light');
+assert.equal(dark.toggle(), 'dark');
+const light = openReport(false);
+assert.equal(light.toggle(), 'dark');
+assert.equal(light.toggle(), 'light');
+"""
+    subprocess.run(["node", "-"], input=f"const raw={json.dumps(data)};\n" + pre + script + post,
+                   text=True, check=True)
