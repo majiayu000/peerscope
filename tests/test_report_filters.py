@@ -28,7 +28,7 @@ const location = {hash:'#mode=grid&s=night'};
 let change;
 const window = {addEventListener: (_, fn) => change = fn};
 const controls = {style:{}, querySelector: () => ({})};
-const clip = {paused:false, pause(){ this.paused=true }};
+const clip = {currentTime:0, paused:false, pause(){ this.paused=true }};
 const view = {querySelectorAll: q => q === 'video' && view.innerHTML.includes('<video ') ? [clip] : []};
 const widgets = {'.tags':{}, '.list':{}, '.view':view, '[data-blind]':{classList:{toggle(){}}}};
 const root = {querySelector: q => widgets[q] || {}, querySelectorAll: () => []};
