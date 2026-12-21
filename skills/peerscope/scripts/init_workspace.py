@@ -92,10 +92,11 @@ def main() -> int:
         dst = rdir / name
         if not dst.exists():
             shutil.copy(src, dst)
+    product_name = state.get("name", a.name)
     for name in ("00-README.md",) if a.stage == "G" or tier == "quick" or a.plan else ("00-README.md", "02-my-plan.md"):
         dst = rdir / name
         if not dst.exists():
-            dst.write_text(f"# {a.name} — {name[3:-3]} — {round_id}\n", encoding="utf-8")
+            dst.write_text(f"# {product_name} — {name[3:-3]} — {round_id}\n", encoding="utf-8")
 
     if a.stage != "G":
         state["stage"] = int(a.stage)
