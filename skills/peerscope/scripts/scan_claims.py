@@ -27,7 +27,7 @@ def main() -> int:
     hits = 0
     for f in sorted(rdir.rglob("*.md")):
         rel = f.relative_to(rdir)
-        if "evidence" in rel.parts or "reviews" in rel.parts:
+        if "evidence" in rel.parts or "reviews" in rel.parts or not f.is_file():
             continue
         for i, line in prose_lines(f.read_text(encoding="utf-8", errors="ignore")):
             text = line.strip()
