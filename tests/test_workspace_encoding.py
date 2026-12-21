@@ -52,3 +52,29 @@ runpy.run_path(path, run_name="__main__")
     assert bad.returncode == 2
     assert "--name must be valid UTF-8" in bad.stderr
     assert not (tmp_path / "invalid").exists()
+
+
+def test_new_round_headers_keep_the_existing_workspace_name(tmp_path):
+    root = tmp_path / "workspace"
+
+    def start(name, date):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), str(root), "--stage", "1",
+             "--name", name, "--date", date],
+            capture_output=True, encoding="utf-8",
+        )
+
+    first = start("Product Café", "20261219")
+    assert first.returncode == 0, first.stderr
+    old = Path(json.loads(first.stdout)["round"]) / "00-README.md"
+    original = old.read_bytes()
+    second = start("Different display name", "20261220")
+    assert second.returncode == 0, second.stderr
+    resumed = json.loads(second.stdout)
+    assert resumed["resumed"] is True
+    state = json.loads((root / "state.json").read_text(encoding="utf-8"))
+    assert state["name"] == "Product Café"
+    for name in ("00-README.md", "02-my-plan.md"):
+        heading = (Path(resumed["round"]) / name).read_text(encoding="utf-8")
+        assert heading.startswith("# Product Café — ")
+    assert old.read_bytes() == original
