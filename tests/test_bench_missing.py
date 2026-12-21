@@ -89,3 +89,18 @@ def test_benchmark_distinguishes_non_directory_inputs_from_empty_directory(tmp_p
     assert result.returncode == 1
     assert not result.stdout
     assert result.stderr.strip() == "no raw files found"
+
+
+def test_benchmark_labels_keep_pipes_inside_markdown_cells(tmp_path):
+    row = {"product": "base | lite", "scenario": "batch | interactive",
+           "load": "small | medium", "version": r"preview\|beta",
+           "concurrency": 1, "samples_ms": [10]}
+    (tmp_path / "base.json").write_text(json.dumps(row), encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(tmp_path), "--baseline", row["product"]],
+        capture_output=True, text=True, check=True,
+    )
+    header, _, data = result.stdout.splitlines()
+    assert header.endswith(r"| p50 vs base \| lite |")
+    assert data.startswith(r"| batch \| interactive | small \| medium | 1 | base \| lite | preview\\\|beta |")
+    assert data.endswith("| 1.00x |")
