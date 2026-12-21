@@ -88,3 +88,18 @@ def test_claim_scanner_reads_utf8_report_under_ascii_locale(tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stdout == "report.md:2\t[[E1]]\t更快 [E1]\n"
     assert "1 条强结论" in result.stderr
+
+
+def test_claim_scanner_skips_markdown_named_directories(tmp_path):
+    nested = tmp_path / "notes.md"
+    nested.mkdir()
+    (nested / "comparison.md").write_text("更快 [E1]\n", encoding="utf-8")
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, text=True)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        f"{Path('notes.md/comparison.md')}:1\t[[E1]]\t更快 [E1]"
+    ]
+    assert "1 条强结论" in result.stderr
