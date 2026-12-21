@@ -12,6 +12,7 @@ import argparse
 import json
 import math
 import pathlib
+import re
 import statistics
 import sys
 from collections import defaultdict
@@ -37,6 +38,11 @@ def valid_measurement(value):
         return math.isfinite(value) and value >= 0
     except OverflowError:
         return False
+
+
+def table_label(value):
+    """Escape a literal pipe without losing preceding backslashes."""
+    return re.sub(r"(\\*)\|", lambda m: m[1] * 2 + r"\|", value)
 
 
 def main() -> int:
@@ -130,7 +136,7 @@ def main() -> int:
         return 1
     base = a.baseline if a.baseline is not None else products[0]
 
-    print(f"| scenario | load | conc | product | version | n | p50 ms | p95 ms | p99 ms | CV(p50) | err% | RSS MB | p50 vs {base} |")
+    print(f"| scenario | load | conc | product | version | n | p50 ms | p95 ms | p99 ms | CV(p50) | err% | RSS MB | p50 vs {table_label(base)} |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     # Every group supplies up to three percentiles and may also be a baseline.
     # Sort its pooled measurements once; reuse the median for every comparison.
@@ -156,7 +162,8 @@ def main() -> int:
         base_p50 = medians.get((sc, load, conc, base))
         ratio = f"{p50 / base_p50:.2f}x" if p50 is not None and base_p50 else "-"
         rss = f"{max(g['rss']):.0f}" if g["rss"] else "-"
-        print(f"| {sc} | {load} | {conc} | {prod} | {','.join(sorted(g['version']))} | {n} | "
+        version = ",".join(sorted(g["version"]))
+        print(f"| {table_label(sc)} | {table_label(load)} | {conc} | {table_label(prod)} | {table_label(version)} | {n} | "
               f"{latencies} | {cv_text} | {errp} | {rss} | {ratio} |")
     return 0
 
