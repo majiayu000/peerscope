@@ -37,7 +37,7 @@ def get(url, attempts=3, base_delay=2.0):
 
 
 def flatten(node, depth=0):
-    for c in node.get("children", []):
+    for c in node.get("children") or []:
         text = html.unescape(re.sub(r"<[^>]+>", " ", c.get("text") or "")).strip()
         if text:
             yield c["id"], depth, c.get("author"), re.sub(r"\s+", " ", text)

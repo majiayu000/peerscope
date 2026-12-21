@@ -57,3 +57,23 @@ runpy.run_path(script, run_name="__main__")
         assert result.returncode == 0, result.stderr.decode()
         assert "café" in output.read_text(encoding="utf-8")
         assert "café" in result.stdout.decode("utf-8")
+
+
+def test_thread_retains_comments_with_null_children(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    thread = {"title": "Synthetic", "children": [
+        {"id": 2, "text": "first", "children": None},
+        {"id": 3, "text": "second", "children": [
+            {"id": 4, "text": "nested", "children": []},
+        ]},
+    ]}
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_kw: io.StringIO(json.dumps(thread)))
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "thread", str(tmp_path), "1"])
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(SCRIPT), run_name="__main__")
+    assert result.value.code == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "(3 comments)" in lines[0]
+    assert [line.split()[1] for line in lines[1:]] == ["d0", "d0", "d1"]
+    assert json.loads((tmp_path / "hn_1.json").read_text(encoding="utf-8")) == thread
