@@ -121,6 +121,12 @@ assert.deepEqual(openReport(separate.hash).tags, []);
 const legacy = openReport('#mode=grid&tags=night%2Crain&zoom=2');
 assert.deepEqual(legacy.tags, ['night', 'rain']);
 assert.deepEqual(legacy.ids, ['separate']);
+// A truncated percent escape in a copied link should not stop other state restoring.
+const incomplete = openReport('#mode=grid&tag=night%&zoom=2&s=separate');
+assert.deepEqual(incomplete.tags, []);
+assert.deepEqual(incomplete.ids, ['literal', 'separate']);
+assert.equal(incomplete.zoom, 2);
+
 // A saved link may reference a tag removed when the report was regenerated.
 for (const filter of ['tag=retired', 'tags=night,retired']) {
     const stale = openReport('#mode=grid&zoom=2&s=separate&'+filter);
