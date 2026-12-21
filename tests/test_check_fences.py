@@ -35,3 +35,11 @@ def test_example_legend_does_not_excuse_unexplained_codes(tmp_path):
 def test_real_legend_and_unclosed_fence(tmp_path):
     result = check(tmp_path, "评级 E3\n图例：E3\n~~~\nHN 1234567\n")
     assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize("signature", ["", "\ufeff"])
+def test_utf8_signature_does_not_hide_initial_fence(tmp_path, signature):
+    result = check(tmp_path, signature + '~~~text\nHN 1234567\n~~~\nHN 7654321\n')
+    assert result.returncode == 1, result.stderr
+    assert "draft.md:4\t" in result.stdout
+    assert "1234567" not in result.stdout

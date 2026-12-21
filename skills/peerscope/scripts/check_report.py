@@ -129,7 +129,7 @@ def prose_lines(text: str):
 
 def check_file(path: pathlib.Path, root: pathlib.Path) -> int:
     n = 0
-    lines = list(prose_lines(path.read_text(errors="ignore")))
+    lines = list(prose_lines(path.read_text(encoding="utf-8-sig", errors="ignore")))
     has_legend = any(LEGEND.search(line) for _, line in lines)
     for i, line in lines:
         for h in scan_line(line, has_legend):
