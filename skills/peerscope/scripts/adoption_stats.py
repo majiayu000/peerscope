@@ -253,6 +253,8 @@ def previous_snapshot(path: pathlib.Path, kind: str, name: str) -> list:
     if path.exists():
         with path.open() as history:
             for line in history:
+                if not line.strip():
+                    continue
                 r = json.loads(line)
                 if (r["kind"], r["name"]) != (kind, name):
                     continue
