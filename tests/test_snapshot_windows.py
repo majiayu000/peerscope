@@ -47,3 +47,24 @@ def test_snapshot_deltas_do_not_treat_booleans_as_measurements(monkeypatch):
     assert [(r["metric"], r["value"]) for r in stats.snapshot_deltas(prev, cur)] == [
         ("real_delta", -3), ("real_per_day", -1.5),
     ]
+
+
+def test_snapshot_history_accepts_blank_separator_lines(monkeypatch, capsys, tmp_path):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    import adoption_stats as stats
+
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "crate:demo", "--snapshot", str(tmp_path)])
+    monkeypatch.setattr(stats, "now_iso", lambda: "2026-10-01T00:00:00+00:00")
+    monkeypatch.setattr(stats, "fetch", lambda url: {"crate": {"downloads": 100}})
+    assert stats.main() == 0
+    capsys.readouterr()
+    history = tmp_path / "crate_demo.jsonl"
+    with history.open("a") as stream:
+        stream.write("\n   \t\n")
+    monkeypatch.setattr(stats, "now_iso", lambda: "2026-10-03T00:00:00+00:00")
+    monkeypatch.setattr(stats, "fetch", lambda url: {"crate": {"downloads": 110}})
+    assert stats.main() == 0
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    delta = next(row for row in rows if row["metric"] == "downloads_delta")
+    assert delta["value"] == 10
+    assert delta["source_window"] == "all-time"
