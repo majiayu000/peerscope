@@ -115,7 +115,8 @@ def md_to_html(md: str) -> str:
         m = re.match(r"^(#{1,4})\s+(.*)", ln)
         if m:
             lvl = len(m.group(1)) + 1
-            out.append(f"<h{lvl}>{inline(m.group(2))}</h{lvl}>")
+            heading = re.sub(r"(?:^|[ \t]+)#+[ \t]*$", "", m.group(2))
+            out.append(f"<h{lvl}>{inline(heading)}</h{lvl}>")
             i += 1
             continue
         if ln.strip().startswith("|"):
