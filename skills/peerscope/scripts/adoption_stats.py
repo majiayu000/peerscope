@@ -13,6 +13,7 @@ kinds: npm pypi crate docker brew cask hf openvsx amo vscode gh scorecard eco io
 Prints JSON Lines: {kind,name,metric,value,window,source_url,fetched_at,caveat}.
 With --snapshot DIR, appends to DIR/<kind>_<name>.jsonl and also emits
 `<metric>_delta` / `<metric>_per_day` rows versus the previous snapshot.
+Derived rows retain the measured window in source_window; window describes the comparison interval.
 A failing source emits one {"metric":"error",...} row and the run continues.
 """
 import argparse
@@ -175,18 +176,21 @@ def k_gh(n):
           'issues(states:OPEN){totalCount} pullRequests(states:OPEN){totalCount} releases{totalCount} '
           'defaultBranchRef{target{... on Commit{history(since:$s){totalCount}}}}}}')
     g = gh("graphql", "-f", f"query={gq}", "-F", f"o={o}", "-F", f"r={r}", "-F", f"s={since}")["data"]["repository"]
+    branch = g["defaultBranchRef"]
+    target = branch["target"] if branch else None
+    history = target.get("history") if target else None
     rows += [row("gh", n, "open_issues", g["issues"]["totalCount"], "now", base),
              row("gh", n, "open_prs", g["pullRequests"]["totalCount"], "now", base),
-             row("gh", n, "commits", g["defaultBranchRef"]["target"]["history"]["totalCount"], "90d", base, "default branch only")]
+             row("gh", n, "commits", history["totalCount"] if history is not None else None, "90d", base, "default branch only")]
     contrib = gh(f"repos/{n}/contributors?per_page=100")
-    counts = sorted((c.get("contributions", 0) for c in contrib), reverse=True)
+    counts = sorted((c.get("contributions", 0) for c in (contrib or [])), reverse=True)
     total, acc, bus = sum(counts), 0, 0
     for c in counts:
         acc += c
         bus += 1
         if acc >= total / 2:
             break
-    rows.append(row("gh", n, "bus_factor_50", bus, "top-100 contributors", base, "commit-count based"))
+    rows.append(row("gh", n, "bus_factor_50", bus if contrib is not None else None, "top-100 contributors", base, "commit-count based"))
     rel = gh(f"repos/{n}/releases?per_page=10")
     stable = [x for x in rel if not x.get("prerelease") and not x.get("draft")]
     if stable:
@@ -243,19 +247,36 @@ def k_hn(n):
 KINDS = {k[2:]: f for k, f in globals().items() if k.startswith("k_") and callable(f)}
 
 
+def previous_snapshot(path: pathlib.Path, kind: str, name: str) -> list:
+    """Different targets can share a filename after '/' and '@' are flattened."""
+    previous = []
+    if path.exists():
+        with path.open() as history:
+            for line in history:
+                r = json.loads(line)
+                if (r["kind"], r["name"]) != (kind, name):
+                    continue
+                if previous and r["fetched_at"] != previous[-1]["fetched_at"]:
+                    previous.clear()
+                previous.append(r)
+    return previous
+
+
 def snapshot_deltas(prev: list, cur: list) -> list:
     """Compare numeric rows by (metric, window); emit delta and per-day rate."""
     idx = {(r["metric"], r["window"]): r for r in prev}
     out = []
     for r in cur:
         p = idx.get((r["metric"], r["window"]))
-        if not p or not isinstance(r["value"], (int, float)) or not isinstance(p["value"], (int, float)):
+        # bool is an int subclass, but a source flag is not a measurement.
+        if not p or any(type(v) not in (int, float) for v in (r["value"], p["value"])):
             continue
         days = (dt.datetime.fromisoformat(r["fetched_at"]) - dt.datetime.fromisoformat(p["fetched_at"])).total_seconds() / 86400
         delta = r["value"] - p["value"]
-        out.append(dict(r, metric=f"{r['metric']}_delta", value=delta, window=f"since {p['fetched_at']}"))
+        comparison = dict(r, source_window=r["window"], window=f"since {p['fetched_at']}")
+        out.append(dict(comparison, metric=f"{r['metric']}_delta", value=delta))
         if days > 0.5:
-            out.append(dict(r, metric=f"{r['metric']}_per_day", value=round(delta / days, 2), window=f"since {p['fetched_at']}"))
+            out.append(dict(comparison, metric=f"{r['metric']}_per_day", value=round(delta / days, 2)))
     return out
 
 
@@ -283,11 +304,7 @@ def main() -> int:
             d = pathlib.Path(a.snapshot)
             d.mkdir(parents=True, exist_ok=True)
             f = d / f"{kind}_{name.replace('/', '__').replace('@', '_at_')}.jsonl"
-            prev = []
-            if f.exists():
-                lines = f.read_text().splitlines()
-                last_ts = json.loads(lines[-1])["fetched_at"] if lines else None
-                prev = [json.loads(l) for l in lines if json.loads(l)["fetched_at"] == last_ts]
+            prev = previous_snapshot(f, kind, name)
             with f.open("a") as fh:
                 for r in rows:
                     fh.write(json.dumps(r, ensure_ascii=False) + "\n")

@@ -1,0 +1,156 @@
+"""Exercise the documented desktop scoring command with synthetic judge data."""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "evals" / "aggregate.py"
+
+
+def run_eval(tmp_path, labels, x, y):
+    (tmp_path / "blind-key.json").write_text(json.dumps({"demo": labels}))
+    (tmp_path / "grade-demo.json").write_text(json.dumps({"X": x, "Y": y}))
+    return subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], capture_output=True, text=True)
+
+
+@pytest.mark.parametrize("labels", [
+    {"with": "Y", "without": "X"},
+    {"A(with_skill)": "Y", "B(without_skill)": "X"},
+])
+def test_unblind_preserves_scores_and_legacy_keys(tmp_path, labels):
+    x = {"grades": {"first": {"pass": False}, "next": {"pass": True}}, "useful": 1}
+    y = {"grades": {"next": {"pass": True}, "first": {"pass": True}}, "useful": 5}
+    result = run_eval(tmp_path, labels, x, y)
+    assert result.returncode == 0, result.stderr
+    summary = json.loads((tmp_path / "summary.json").read_text())
+    assert summary["totals"] == {"with": [2, 2, 5, 1], "without": [1, 2, 1, 1]}
+    assert summary["rows"][1][-1] == "first"
+
+
+@pytest.mark.parametrize("problem", [
+    "same-arm", "different-rubric", "empty-grades", "string-false", "missing-score",
+    "boolean-score", "excess-score",
+])
+def test_invalid_pair_cannot_replace_summary(tmp_path, problem):
+    labels = {"with": "X", "without": "Y"}
+    x = {"grades": {"first": {"pass": False}}, "useful": 3}
+    y = {"grades": {"first": {"pass": True}}, "useful": 4}
+    if problem == "same-arm":
+        labels["without"] = "X"
+    elif problem == "different-rubric":
+        y["grades"] = {"other": {"pass": True}}
+    elif problem == "empty-grades":
+        x["grades"] = y["grades"] = {}
+    elif problem == "string-false":
+        y["grades"]["first"]["pass"] = "false"
+    elif problem == "missing-score":
+        del y["useful"]
+    elif problem == "boolean-score":
+        y["useful"] = True
+    else:
+        y["useful"] = 6
+    summary = tmp_path / "summary.json"
+    summary.write_text("previous")
+    result = run_eval(tmp_path, labels, x, y)
+    assert result.returncode != 0
+    assert "demo" in result.stderr and "Traceback" not in result.stderr
+    assert not result.stdout
+    assert summary.read_text() == "previous"
+
+
+def test_empty_run_is_not_a_score(tmp_path):
+    (tmp_path / "blind-key.json").write_text("{}")
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], capture_output=True, text=True)
+    assert result.returncode != 0 and "blind-key.json" in result.stderr
+    assert "Traceback" not in result.stderr and not result.stdout
+    assert not (tmp_path / "summary.json").exists()
+
+
+@pytest.mark.parametrize("filename, duplicate", [
+    ("blind-key.json", "demo"),
+    ("grade-demo.json", "pass"),
+])
+def test_duplicate_json_key_cannot_replace_summary(tmp_path, filename, duplicate):
+    labels = '{"with":"X","without":"Y"}'
+    key = '{"demo":' + labels + '}'
+    mark = '{"grades":{"first":{"pass":false}},"useful":3}'
+    grades = '{"X":' + mark + ',"Y":' + mark + '}'
+    if filename == "blind-key.json":
+        key = '{"demo":' + labels + ',"demo":' + labels + '}'
+    else:
+        grades = grades.replace('"pass":false', '"pass":false,"pass":true', 1)
+    (tmp_path / "blind-key.json").write_text(key)
+    (tmp_path / "grade-demo.json").write_text(grades)
+    summary = tmp_path / "summary.json"
+    summary.write_text("previous")
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, text=True)
+
+    assert result.returncode != 0
+    assert f"{filename}: duplicate JSON key {duplicate!r}" in result.stderr
+    assert "Traceback" not in result.stderr and not result.stdout
+    assert summary.read_text() == "previous"
+
+
+@pytest.mark.parametrize("filename", ["blind-key.json", "grade-demo.json"])
+def test_malformed_eval_json_reports_filename_without_replacing_summary(tmp_path, filename):
+    (tmp_path / "blind-key.json").write_text('{"demo":{"with":"X","without":"Y"}}')
+    (tmp_path / "grade-demo.json").write_text("{}")
+    (tmp_path / filename).write_text("{\ninvalid\n}")
+    summary = tmp_path / "summary.json"
+    summary.write_text("previous")
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], capture_output=True, text=True)
+
+    assert result.returncode != 0
+    assert filename in result.stderr and "line 2" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not result.stdout
+    assert summary.read_text() == "previous"
+
+
+@pytest.mark.parametrize("filename", ["blind-key.json", "grade-second.json"])
+def test_missing_eval_input_does_not_publish_partial_scores(tmp_path, filename):
+    key = {
+        "first": {"with": "X", "without": "Y"},
+        "second": {"with": "Y", "without": "X"},
+    }
+    mark = {"grades": {"initial": {"pass": True}}, "useful": 3}
+    if filename != "blind-key.json":
+        (tmp_path / "blind-key.json").write_text(json.dumps(key), encoding="utf-8")
+    (tmp_path / "grade-first.json").write_text(json.dumps({"X": mark, "Y": mark}), encoding="utf-8")
+    summary = tmp_path / "summary.json"
+    summary.write_text("previous", encoding="utf-8")
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], capture_output=True, text=True)
+
+    assert result.returncode != 0
+    assert result.stderr.strip() == f"{filename}: missing evaluation input"
+    assert not result.stdout
+    assert summary.read_text(encoding="utf-8") == "previous"
+
+
+@pytest.mark.parametrize("literal_input", [True, False])
+def test_eval_files_are_utf8_independent_of_locale(tmp_path, literal_input):
+    key = {"demo": {"with": "X", "without": "Y"}}
+    x = {"grades": {"résumé": {"pass": False}}, "useful": 3}
+    y = {"grades": {"résumé": {"pass": True}}, "useful": 5}
+    (tmp_path / "blind-key.json").write_text(json.dumps(key), encoding="utf-8")
+    (tmp_path / "grade-demo.json").write_text(
+        json.dumps({"X": x, "Y": y}, ensure_ascii=not literal_input), encoding="utf-8"
+    )
+    env = dict(os.environ, LC_ALL="C", PYTHONCOERCECLOCALE="0",
+               PYTHONUTF8="0", PYTHONIOENCODING="utf-8")
+    args = [sys.executable, str(SCRIPT), str(tmp_path)]
+    control = subprocess.run(args, capture_output=True, env=dict(env, PYTHONUTF8="1"))
+    assert control.returncode == 0, control.stderr
+    expected = (tmp_path / "summary.json").read_bytes()
+    result = subprocess.run(args, capture_output=True, env=env)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == control.stdout
+    assert (tmp_path / "summary.json").read_bytes() == expected
+    assert "résumé" in expected.decode("utf-8")

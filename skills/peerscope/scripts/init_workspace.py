@@ -9,11 +9,13 @@ not change the main stage.
 
 <workspace_root> is the directory that will hold state.json (default convention:
 <project>/docs/peerscope, or ~/peerscope/<product> before a repo exists).
-Existing state.json is never overwritten; only the stage and round index are updated.
+Existing workspace settings remain intact. Omitting --tier reuses the saved tier
+for the same round, or standard for a new round.
 """
 import argparse
 import datetime as dt
 import json
+import os
 import pathlib
 import shutil
 import sys
@@ -39,16 +41,25 @@ def main() -> int:
     ap.add_argument("root")
     ap.add_argument("--stage", choices=["0", "1", "2", "3", "G"], required=True)
     ap.add_argument("--name", required=True)
-    ap.add_argument("--tier", choices=["quick", "standard", "deep"], default="standard")
+    ap.add_argument("--tier", choices=["quick", "standard", "deep"],
+                    help="round tier (default: saved tier, otherwise standard)")
     ap.add_argument("--plan", action="store_true", help="plan round: only 00-README is created (no empty 01-03 templates)")
     ap.add_argument("--date", default=dt.date.today().strftime("%Y%m%d"))
     a = ap.parse_args()
+
+    # Unix decodes argv with surrogateescape when the filesystem locale is
+    # ASCII. Recover UTF-8 product names without touching normal Unicode.
+    if any("\udc80" <= ch <= "\udcff" for ch in a.name):
+        try:
+            a.name = os.fsencode(a.name).decode("utf-8")
+        except UnicodeError:
+            ap.error("--name must be valid UTF-8")
 
     root = pathlib.Path(a.root).expanduser().resolve()
     (root / "competitors").mkdir(parents=True, exist_ok=True)
     state_path = root / "state.json"
     if state_path.exists():
-        state = json.loads(state_path.read_text())
+        state = json.loads(state_path.read_text(encoding="utf-8"))
         resumed = True
     else:
         state = {
@@ -63,33 +74,35 @@ def main() -> int:
         resumed = False
 
     round_id = f"{a.date}-s{a.stage}"
+    tiers = state.setdefault("tiers", {})
+    tier = a.tier if a.tier is not None else tiers.get(round_id, "standard")
     rdir = root / "rounds" / round_id
     for sub in ("eval", "evidence"):
         (rdir / sub).mkdir(parents=True, exist_ok=True)
 
-    if a.tier == "quick" or a.plan:
+    if tier == "quick" or a.plan:
         seeds = {}
     elif a.stage == "G":
         seeds = {"04-growth.md": ASSETS / "report-growth.md"}
     else:
         seeds = {"01-competitor-research.md": ASSETS / "report-research.md"}
-        if a.stage != "0" and a.tier == "deep":  # stage 0: no product yet; standard: ledger only on request
+        if a.stage != "0" and tier == "deep":  # stage 0: no product yet; standard: ledger only on request
             seeds["03-catchup-ledger.md"] = ASSETS / "catchup-ledger.md"
     for name, src in seeds.items():
         dst = rdir / name
         if not dst.exists():
             shutil.copy(src, dst)
-    for name in ("00-README.md",) if a.stage == "G" or a.tier == "quick" or a.plan else ("00-README.md", "02-my-plan.md"):
+    for name in ("00-README.md",) if a.stage == "G" or tier == "quick" or a.plan else ("00-README.md", "02-my-plan.md"):
         dst = rdir / name
         if not dst.exists():
-            dst.write_text(f"# {a.name} — {name[3:-3]} — {round_id}\n")
+            dst.write_text(f"# {a.name} — {name[3:-3]} — {round_id}\n", encoding="utf-8")
 
     if a.stage != "G":
         state["stage"] = int(a.stage)
-    state.setdefault("tiers", {})[round_id] = a.tier
+    tiers[round_id] = tier
     if round_id not in state["rounds"]:
         state["rounds"].append(round_id)
-    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
+    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     prev = [r for r in state["rounds"] if r != round_id]
     print(json.dumps({
@@ -99,7 +112,7 @@ def main() -> int:
         "previous_rounds": prev,
         "premise_confirmed": state["premise"].get("confirmed", False),
         "peers": len(state["peers"]),
-        "tier": a.tier,
+        "tier": tier,
     }, ensure_ascii=False, indent=2))
     return 0
 

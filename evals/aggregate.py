@@ -8,25 +8,71 @@ Prints a markdown table and writes summary.json. Counts come from the files, nev
 """
 import json, pathlib, sys
 
+def checked_pair(case, labels, grades):
+    """Validate a complete paired comparison before computing either score."""
+    if not isinstance(labels, dict) or not isinstance(grades, dict):
+        sys.exit(f"{case}: expected mappings for blind labels and judge output")
+    pair = {
+        "with": labels.get("with", labels.get("A(with_skill)")),
+        "without": labels.get("without", labels.get("B(without_skill)")),
+    }
+    if tuple(pair.values()) not in (("X", "Y"), ("Y", "X")):
+        sys.exit(f"{case}: blind labels must assign X and Y once each")
+    for label in pair.values():
+        result = grades.get(label)
+        if not isinstance(result, dict):
+            sys.exit(f"{case}: missing judge result for {label}")
+        marks = result.get("grades")
+        if not isinstance(marks, dict) or not marks:
+            sys.exit(f"{case}: expected nonempty grades for {label}")
+        for name, mark in marks.items():
+            if not isinstance(mark, dict) or not isinstance(mark.get("pass"), bool):
+                sys.exit(f"{case}: {label} grader {name} needs a boolean pass")
+        useful = result.get("useful")
+        if type(useful) not in (int, float) or not 1 <= useful <= 5:
+            sys.exit(f"{case}: {label} useful must be a number from 1 to 5")
+    if grades["X"]["grades"].keys() != grades["Y"]["grades"].keys():
+        sys.exit(f"{case}: X and Y must be scored on the same graders")
+    return pair
+
+
+def read_eval_json(path):
+    def unique_object(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                sys.exit(f"{path.name}: duplicate JSON key {key!r}")
+            obj[key] = value
+        return obj
+
+    try:
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    except FileNotFoundError:
+        sys.exit(f"{path.name}: missing evaluation input")
+    except json.JSONDecodeError as exc:
+        sys.exit(f"{path.name}: {exc.msg} (line {exc.lineno}, column {exc.colno})")
+
+
 def main(run):
     run = pathlib.Path(run).expanduser()
-    key = json.loads((run / "blind-key.json").read_text())
+    key = read_eval_json(run / "blind-key.json")
+    if not isinstance(key, dict) or not key:
+        sys.exit("blind-key.json: expected at least one case")
     rows, tot = [], {"with": [0, 0, 0, 0], "without": [0, 0, 0, 0]}
     for case, labels in key.items():
-        g = json.loads((run / f"grade-{case}.json").read_text())
-        for arm in ("with", "without"):
-            lab = labels.get(arm) or labels.get("A(with_skill)" if arm == "with" else "B(without_skill)")
+        g = read_eval_json(run / f"grade-{case}.json")
+        for arm, lab in checked_pair(case, labels, g).items():
             r = g[lab]
             passed = [k for k, v in r["grades"].items() if v["pass"]]
             failed = [k for k, v in r["grades"].items() if not v["pass"]]
-            t = tot[arm]; t[0] += len(passed); t[1] += len(passed) + len(failed); t[2] += r.get("useful", 0); t[3] += 1
-            rows.append((case, arm, f"{len(passed)}/{len(passed)+len(failed)}", r.get("useful"), ", ".join(failed) or "—"))
+            t = tot[arm]; t[0] += len(passed); t[1] += len(passed) + len(failed); t[2] += r["useful"]; t[3] += 1
+            rows.append((case, arm, f"{len(passed)}/{len(passed)+len(failed)}", r["useful"], ", ".join(failed) or "—"))
     print("| case | arm | pass | useful | failed |\n|---|---|---|---|---|")
     for r in rows:
         print("| " + " | ".join(map(str, r)) + " |")
     for arm, (p, n, u, k) in tot.items():
         print(f"\n{arm}: {p}/{n} ({p/n:.0%}), useful avg {u/k:.1f}")
-    (run / "summary.json").write_text(json.dumps({"rows": rows, "totals": tot}, ensure_ascii=False, indent=1))
+    (run / "summary.json").write_text(json.dumps({"rows": rows, "totals": tot}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:

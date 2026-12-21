@@ -3,7 +3,7 @@
 
 Usage: issue_stats.py <owner/repo> [--days 180] [--limit 1000]
 
-Prints JSON: open/closed counts, median first-response hours (sampled),
+Prints JSON: open/closed counts, median first-response hours from another identified account (sampled),
 median time-to-close days, stale share (open & no update in 90d),
 bug/feature label share, and top-reacted open issues (pain candidates).
 """
@@ -33,10 +33,14 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=1000)
     ap.add_argument("--sample-comments", type=int, default=30)
     a = ap.parse_args()
+    for flag, value, minimum in (("--days", a.days, 1), ("--limit", a.limit, 1),
+                                 ("--sample-comments", a.sample_comments, 0)):
+        if value < minimum:
+            ap.error(f"argument {flag}: must be at least {minimum}")
 
     now = dt.datetime.now(dt.timezone.utc)
     since = (now - dt.timedelta(days=a.days)).date().isoformat()
-    fields = "number,title,state,createdAt,closedAt,updatedAt,labels,reactionGroups,url,comments"
+    fields = "number,title,author,state,createdAt,closedAt,updatedAt,labels,reactionGroups,url,comments"
     issues = gh(["issue", "list", "-R", a.repo, "--state", "all", "--limit", str(a.limit),
                  "--search", f"created:>={since}", "--json", fields])
 
@@ -51,9 +55,14 @@ def main() -> int:
 
     first_resp = []
     for i in issues[: a.sample_comments]:
-        cs = i.get("comments") or []
-        if cs:
-            first_resp.append((ts(cs[0]["createdAt"]) - ts(i["createdAt"])).total_seconds() / 3600)
+        opener = (i.get("author") or {}).get("login")
+        if not opener:
+            continue
+        replies = [ts(c["createdAt"]) for c in i.get("comments") or []
+                   if (actor := (c.get("author") or {}).get("login"))
+                   and actor.casefold() != opener.casefold()]
+        if replies:
+            first_resp.append((min(replies) - ts(i["createdAt"])).total_seconds() / 3600)
 
     def reactions(i):
         return sum(g.get("users", {}).get("totalCount", 0) for g in i.get("reactionGroups") or [])

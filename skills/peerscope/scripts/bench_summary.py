@@ -6,9 +6,11 @@ Usage: bench_summary.py <eval/perf/raw dir> [--baseline <product>]
 Each raw JSON: {product, version, scenario, load, concurrency, round, samples_ms:[...], errors, rss_mb?, cpu_pct?}
 Groups by (scenario, load, concurrency, product); pools samples across rounds;
 reports p50/p95/p99, round-to-round CV of p50, error rate, max RSS, and ratio vs baseline p50.
+A dash denotes an unavailable measure; measured zero values remain numeric.
 """
 import argparse
 import json
+import math
 import pathlib
 import statistics
 import sys
@@ -16,12 +18,25 @@ from collections import defaultdict
 
 
 def pct(xs, q):
-    xs = sorted(xs)
+    return _pct_sorted(sorted(xs), q)
+
+
+def _pct_sorted(xs, q):
+    """Interpolate the requested percentile from already sorted samples."""
     if not xs:
         return float("nan")
     k = (len(xs) - 1) * q
     lo, hi = int(k), min(int(k) + 1, len(xs) - 1)
     return xs[lo] + (xs[hi] - xs[lo]) * (k - lo)
+
+
+def valid_measurement(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value) and value >= 0
+    except OverflowError:
+        return False
 
 
 def main() -> int:
@@ -30,41 +45,119 @@ def main() -> int:
     ap.add_argument("--baseline", help="product used as 1.0x reference (default: first product seen)")
     a = ap.parse_args()
 
+    raw = pathlib.Path(a.raw)
+    if not raw.is_dir():
+        print(f"{a.raw}: expected a benchmark raw directory", file=sys.stderr)
+        return 1
+
     groups = defaultdict(lambda: {"samples": [], "round_p50": [], "errors": 0, "rss": [], "version": set()})
     products = []
-    for f in sorted(pathlib.Path(a.raw).rglob("*.json")):
-        d = json.loads(f.read_text())
-        key = (d["scenario"], str(d["load"]), int(d["concurrency"]), d["product"])
+    for f in sorted(raw.rglob("*.json")):
+        if f.is_dir():
+            continue
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            print(f"{f}: {exc.msg} (line {exc.lineno}, column {exc.colno})", file=sys.stderr)
+            return 1
+        except UnicodeDecodeError:
+            print(f"{f}: expected UTF-8 JSON", file=sys.stderr)
+            return 1
+        if not isinstance(d, dict):
+            print(f"{f}: expected a JSON object", file=sys.stderr)
+            return 1
+        raw_concurrency = d.get("concurrency")
+        try:
+            concurrency = int(raw_concurrency)
+        except (TypeError, ValueError, OverflowError):
+            concurrency = 0
+        if (concurrency < 1 or isinstance(raw_concurrency, bool) or
+                isinstance(raw_concurrency, float) and raw_concurrency != concurrency):
+            print(f"{f}: concurrency must be a positive integer", file=sys.stderr)
+            return 1
+        for field in ("scenario", "load", "product"):
+            if field not in d:
+                print(f"{f}: missing required field {field!r}", file=sys.stderr)
+                return 1
+        for field in ("scenario", "product"):
+            label = d[field]
+            if not isinstance(label, str) or not label.strip():
+                print(f"{f}: {field} must be a nonblank string", file=sys.stderr)
+                return 1
+        key = (d["scenario"], str(d["load"]), concurrency, d["product"])
         g = groups[key]
         s = d.get("samples_ms", [])
+        if not isinstance(s, list):
+            print(f"{f}: samples_ms must be a list of finite nonnegative numbers", file=sys.stderr)
+            return 1
+        for i, sample in enumerate(s):
+            if not valid_measurement(sample):
+                print(f"{f}: samples_ms[{i}] must be a finite nonnegative number", file=sys.stderr)
+                return 1
         g["samples"] += s
         if s:
             g["round_p50"].append(pct(s, 0.5))
-        g["errors"] += int(d.get("errors", 0))
-        if d.get("rss_mb") is not None:
-            g["rss"].append(float(d["rss_mb"]))
+        errors = d.get("errors", 0)
+        try:
+            count = int(errors)
+            if isinstance(errors, bool) or count < 0 or (
+                isinstance(errors, float) and errors != count
+            ):
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            print(f"{f}: errors must be a nonnegative integer", file=sys.stderr)
+            return 1
+        g["errors"] += count
+        if (rss := d.get("rss_mb")) is not None:
+            # Preserve the existing acceptance of numeric strings for RSS.
+            if isinstance(rss, str):
+                try:
+                    rss = float(rss)
+                except ValueError:
+                    pass
+            if not valid_measurement(rss):
+                print(f"{f}: rss_mb must be a finite nonnegative number", file=sys.stderr)
+                return 1
+            g["rss"].append(float(rss))
         g["version"].add(str(d.get("version", "?")))
         if d["product"] not in products:
             products.append(d["product"])
     if not groups:
         print("no raw files found", file=sys.stderr)
         return 1
-    base = a.baseline or products[0]
+    if a.baseline is not None and a.baseline not in products:
+        print(f"unknown baseline {a.baseline!r}; expected a product from the raw files", file=sys.stderr)
+        return 1
+    base = a.baseline if a.baseline is not None else products[0]
 
     print(f"| scenario | load | conc | product | version | n | p50 ms | p95 ms | p99 ms | CV(p50) | err% | RSS MB | p50 vs {base} |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    # Every group supplies up to three percentiles and may also be a baseline.
+    # Sort its pooled measurements once; reuse the median for every comparison.
+    medians = {}
+    for key, g in groups.items():
+        g["samples"] = sorted(g["samples"])
+        medians[key] = _pct_sorted(g["samples"], 0.5) if g["samples"] else None
     for key in sorted(groups):
         sc, load, conc, prod = key
         g = groups[key]
         n = len(g["samples"])
-        p50 = pct(g["samples"], 0.5)
-        cv = (statistics.pstdev(g["round_p50"]) / statistics.mean(g["round_p50"])) if len(g["round_p50"]) > 1 and statistics.mean(g["round_p50"]) else float("nan")
-        errp = 100 * g["errors"] / (n + g["errors"]) if n + g["errors"] else 0
-        bg = groups.get((sc, load, conc, base))
-        ratio = p50 / pct(bg["samples"], 0.5) if bg and bg["samples"] else float("nan")
-        flag = " ⚠不稳定" if cv == cv and cv > 0.10 else ""
+        p50 = medians[key]
+        latencies = (f"{p50:.2f} | {_pct_sorted(g['samples'], 0.95):.2f} | {_pct_sorted(g['samples'], 0.99):.2f}"
+                     if n else "- | - | -")
+        rounds = g["round_p50"]
+        mean = statistics.mean(rounds) if len(rounds) > 1 else None
+        cv = statistics.pstdev(rounds) / mean if mean else None
+        cv_text = f"{cv:.1%}" if cv is not None else "-"
+        if cv is not None and cv > 0.10:
+            cv_text += " ⚠不稳定"
+        attempts = n + g["errors"]
+        errp = f"{100 * g['errors'] / attempts:.1f}" if attempts else "-"
+        base_p50 = medians.get((sc, load, conc, base))
+        ratio = f"{p50 / base_p50:.2f}x" if p50 is not None and base_p50 else "-"
         rss = f"{max(g['rss']):.0f}" if g["rss"] else "-"
-        print(f"| {sc} | {load} | {conc} | {prod} | {','.join(sorted(g['version']))} | {n} | {p50:.2f} | {pct(g['samples'],0.95):.2f} | {pct(g['samples'],0.99):.2f} | {cv:.1%}{flag} | {errp:.1f} | {rss} | {ratio:.2f}x |")
+        print(f"| {sc} | {load} | {conc} | {prod} | {','.join(sorted(g['version']))} | {n} | "
+              f"{latencies} | {cv_text} | {errp} | {rss} | {ratio} |")
     return 0
 
 

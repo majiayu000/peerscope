@@ -32,6 +32,14 @@ BARE_SRC = re.compile(
     r"\b(README|CHANGELOG|SECURITY|CONTRIBUTING|DOCS)\b(\.md)?\s*#?L\d+"
 )
 BARE_HN = re.compile(r"HN\s*(?:item\s*)?#?\s*(\d{6,})")
+HN_ITEM_URL = re.compile(
+    r"(?:^|[\s<：㐀-鿿]|\]\(|(?:^|\s)\()"
+    r"https?://news\.ycombinator\.com/item\?id=([0-9]+)"
+    r"(?=$|[&#\s<>()\[\]，。]|[.!?](?=$|\s))"
+    # Consume other URL tokens so a nested URL in their query cannot attest to an item.
+    r"|https?://[^\s<>\[\]()，。]+",
+    re.IGNORECASE,
+)
 REPO_PATH = re.compile(r"`(?![~/.$])[\w.-]+/[\w./-]*\.(rs|py|ts|tsx|js|go|md|toml|ya?ml|json|example)`")
 README_ONLY = re.compile(r"查过没有[^|]*(只看了官方说明|只看(了)? ?README|README 只|README 里没)")
 BARE_CHECKED = re.compile(r"查过没有\s*(（(读过|只看|官方|实际|本机|同机|装上)[^）]*）\s*)?(\||$)")
@@ -70,8 +78,9 @@ def scan_line(line: str, has_legend: bool = True) -> list[str]:
         hits.append("forwardable: 源码引用没有链接（用 github.com/<o>/<r>/blob/<sha>/<path>#L<n>）")
     if REPO_PATH.search(unlinked):
         hits.append("forwardable: 仓库内路径没有链接（用固定 commit 的 GitHub 链接）")
+    linked_hn_ids = set(HN_ITEM_URL.findall(line))
     for m in BARE_HN.finditer(plain):
-        if f"item?id={m.group(1)}" not in line:
+        if m.group(1) not in linked_hn_ids:
             hits.append("forwardable: HN 编号没有链接（用 https://news.ycombinator.com/item?id=<id>）")
             break
     if MOVING_BRANCH.search(line):
@@ -89,17 +98,40 @@ def scan_line(line: str, has_legend: bool = True) -> list[str]:
     return hits
 
 
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
+
+
+def prose_lines(text: str):
+    """Yield original prose lines, skipping fences within their quote container."""
+    fence = None
+    fence_depth = 0
+    for i, line in enumerate(text.splitlines(), 1):
+        pos = depth = 0
+        while (quote := QUOTE_MARKER.match(line, pos)):
+            pos = quote.end()
+            depth += 1
+        # A fence cannot continue outside its containing block quote.
+        if fence is not None and depth < fence_depth:
+            fence = None
+        match = FENCE.match(line[pos:])
+        if fence is not None:
+            if (depth == fence_depth and match and match[1].startswith(fence)
+                    and not match[2].strip(" \t")):
+                fence = None
+            continue
+        if match and (match[1][0] != "`" or "`" not in match[2]):
+            fence = match[1]
+            fence_depth = depth
+            continue
+        yield i, line
+
+
 def check_file(path: pathlib.Path, root: pathlib.Path) -> int:
     n = 0
-    fenced = False
-    text = path.read_text(errors="ignore")
-    has_legend = bool(LEGEND.search(text))
-    for i, line in enumerate(text.splitlines(), 1):
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-            continue
-        if fenced:
-            continue
+    lines = list(prose_lines(path.read_text(encoding="utf-8-sig", errors="ignore")))
+    has_legend = any(LEGEND.search(line) for _, line in lines)
+    for i, line in lines:
         for h in scan_line(line, has_legend):
             print(f"{path.relative_to(root) if path != root else path.name}:{i}\t{h}\t{line.strip()[:120]}")
             n += 1
