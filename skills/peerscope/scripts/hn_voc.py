@@ -56,7 +56,8 @@ def main(argv):
             out[q] = [{k: h.get(k) for k in ("objectID", "title", "url", "points", "num_comments", "created_at")} for h in hits]
             for h in out[q]:
                 points = "N/A" if h["points"] is None else h["points"]
-                print(f'{q[:20]:20} {points:>4} {h["num_comments"] or 0:>4} {(h["created_at"] or "")[:10]} {item_url(h["objectID"])} {(h["title"] or "")[:70]}')
+                comments = "N/A" if h["num_comments"] is None else h["num_comments"]
+                print(f'{q[:20]:20} {points:>4} {comments:>4} {(h["created_at"] or "")[:10]} {item_url(h["objectID"])} {(h["title"] or "")[:70]}')
         dest.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
         return 0
     dest.mkdir(parents=True, exist_ok=True)
