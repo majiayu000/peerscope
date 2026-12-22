@@ -58,9 +58,10 @@ def main() -> int:
         opener = (i.get("author") or {}).get("login")
         if not opener:
             continue
-        replies = [ts(c["createdAt"]) for c in i.get("comments") or []
+        replies = [stamp for c in i.get("comments") or []
                    if (actor := (c.get("author") or {}).get("login"))
-                   and actor.casefold() != opener.casefold()]
+                   and actor.casefold() != opener.casefold()
+                   and (stamp := ts(c.get("createdAt"))) is not None]
         if replies:
             first_resp.append((min(replies) - ts(i["createdAt"])).total_seconds() / 3600)
 
