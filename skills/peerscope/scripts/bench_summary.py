@@ -41,7 +41,8 @@ def valid_measurement(value):
 
 
 def table_label(value):
-    """Escape a literal pipe without losing preceding backslashes."""
+    """Keep labels in a single Markdown table cell."""
+    value = value.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
     return re.sub(r"(\\*)\|", lambda m: m[1] * 2 + r"\|", value)
 
 

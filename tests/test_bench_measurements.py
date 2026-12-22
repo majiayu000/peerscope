@@ -117,3 +117,14 @@ def test_benchmark_rejects_invalid_group_labels(tmp_path, field, value):
     assert not out.stdout
     assert f"round.json: {field} must be a nonblank string" in out.stderr
     assert "Traceback" not in out.stderr
+
+
+def test_multiline_labels_stay_in_one_benchmark_row(tmp_path):
+    out = call_summary(tmp_path, scenario="batch\r\njob", load="normal\rload",
+                       product="base\nline", version="build\none")
+    assert out.returncode == 0, out.stderr
+    rows = out.stdout.splitlines()
+    assert len(rows) == 3, "line breaks in labels split the benchmark table"
+    assert rows[0].endswith("| p50 vs base line |")
+    assert rows[2].startswith("| batch job | normal load | 1 | base line | build one |")
+    assert rows[2].endswith("| 1.00x |")
