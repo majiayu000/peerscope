@@ -154,3 +154,19 @@ def test_eval_files_are_utf8_independent_of_locale(tmp_path, literal_input):
     assert result.stdout == control.stdout
     assert (tmp_path / "summary.json").read_bytes() == expected
     assert "résumé" in expected.decode("utf-8")
+
+
+@pytest.mark.parametrize("bad_file", ["blind-key.json", "grade-demo.json"])
+def test_invalid_utf8_names_the_input_without_replacing_summary(tmp_path, bad_file):
+    (tmp_path / "blind-key.json").write_text('{"demo":{"with":"X","without":"Y"}}',
+                                            encoding="utf-8")
+    (tmp_path / bad_file).write_bytes(b'{"bad":"\xff"}')
+    summary = tmp_path / "summary.json"
+    summary.write_text("previous", encoding="utf-8")
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, text=True)
+    assert result.returncode == 1
+    assert result.stderr.strip() == f"{bad_file}: expected UTF-8 JSON"
+    assert not result.stdout
+    assert summary.read_text(encoding="utf-8") == "previous"
