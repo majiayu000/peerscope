@@ -77,3 +77,26 @@ def test_thread_retains_comments_with_null_children(tmp_path, monkeypatch, capsy
     assert "(3 comments)" in lines[0]
     assert [line.split()[1] for line in lines[1:]] == ["d0", "d0", "d1"]
     assert json.loads((tmp_path / "hn_1.json").read_text(encoding="utf-8")) == thread
+
+
+def test_search_distinguishes_unknown_comment_counts_from_zero(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    hits = [
+        {"objectID": "1", "title": "Unknown comments", "points": 1},
+        {"objectID": "2", "title": "Null comments", "points": 2, "num_comments": None},
+        {"objectID": "3", "title": "No comments", "points": 3, "num_comments": 0},
+        {"objectID": "4", "title": "Known comments", "points": 4, "num_comments": 12},
+    ]
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_kw: io.StringIO(json.dumps({"hits": hits})))
+    dest = tmp_path / "comments.json"
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "search", str(dest), "fixture"])
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(SCRIPT), run_name="__main__")
+    assert result.value.code == 0
+    rows = json.loads(dest.read_text(encoding="utf-8"))["fixture"]
+    assert [row["num_comments"] for row in rows] == [None, None, 0, 12]
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split()[2] for line in lines] == ["N/A", "N/A", "0", "12"]
+    assert [line.split()[1] for line in lines] == ["1", "2", "3", "4"]
+    assert all(f"https://news.ycombinator.com/item?id={i}" in line for i, line in enumerate(lines, 1))
