@@ -252,7 +252,7 @@ def previous_snapshot(path: pathlib.Path, kind: str, name: str) -> list:
     """Different targets can share a filename after '/' and '@' are flattened."""
     previous = []
     if path.exists():
-        with path.open() as history:
+        with path.open(encoding="utf-8") as history:
             for line in history:
                 if not line.strip():
                     continue
@@ -310,7 +310,7 @@ def main() -> int:
             d.mkdir(parents=True, exist_ok=True)
             f = d / f"{kind}_{name.replace('/', '__').replace('@', '_at_')}.jsonl"
             prev = previous_snapshot(f, kind, name)
-            with f.open("a") as fh:
+            with f.open("a", encoding="utf-8") as fh:
                 for r in rows:
                     fh.write(json.dumps(r, ensure_ascii=False) + "\n")
             rows += snapshot_deltas(prev, rows)
