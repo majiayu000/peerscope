@@ -9,7 +9,9 @@ SCRIPT = Path(__file__).resolve().parents[1] / "skills/peerscope/scripts/adoptio
 
 # Exercise the actual command handler, replacing only the external data source
 # and collection timestamp. No network or GitHub requests are made.
-HARNESS = """
+# Linux CPython decodes -c arguments using the process filesystem encoding;
+# keep command source ASCII while constructing the real Unicode value inside it.
+HARNESS = r"""
 import sys
 sys.path.insert(0, sys.argv[1])
 import adoption_stats as stats
@@ -17,7 +19,7 @@ directory, stamp, value = sys.argv[2:]
 stats.now_iso = lambda: stamp
 stats.KINDS["hn"] = lambda name: [
     stats.row("hn", name, "stories_over_100pts", int(value), "all-time",
-              "fixture", "中文")
+              "fixture", "\u4e2d\u6587")
 ]
 sys.argv = [stats.__file__, "hn:sample", "--snapshot", directory]
 raise SystemExit(stats.main())
