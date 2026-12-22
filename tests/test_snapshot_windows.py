@@ -68,3 +68,26 @@ def test_snapshot_history_accepts_blank_separator_lines(monkeypatch, capsys, tmp
     delta = next(row for row in rows if row["metric"] == "downloads_delta")
     assert delta["value"] == 10
     assert delta["source_window"] == "all-time"
+
+
+def test_snapshot_deltas_ignore_nonfinite_source_measurements(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    import adoption_stats as stats
+
+    def snapshot(stamp, values):
+        return [
+            {"metric": key, "window": "now", "fetched_at": stamp, "value": value}
+            for key, value in values.items()
+        ]
+
+    prev = snapshot("2026-10-01T00:00:00+00:00", {
+        "old_nan": float("nan"), "new_inf": 1, "old_inf": float("inf"),
+        "new_nan": 2, "valid": 10,
+    })
+    cur = snapshot("2026-10-03T00:00:00+00:00", {
+        "old_nan": 1, "new_inf": float("-inf"), "old_inf": 3,
+        "new_nan": float("nan"), "valid": 7,
+    })
+    assert [(r["metric"], r["value"]) for r in stats.snapshot_deltas(prev, cur)] == [
+        ("valid_delta", -3), ("valid_per_day", -1.5),
+    ], "nonfinite measurements became snapshot deltas"

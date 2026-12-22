@@ -19,6 +19,7 @@ A failing source emits one {"metric":"error",...} row and the run continues.
 import argparse
 import datetime as dt
 import json
+import math
 import pathlib
 import subprocess
 import sys
@@ -271,7 +272,9 @@ def snapshot_deltas(prev: list, cur: list) -> list:
     for r in cur:
         p = idx.get((r["metric"], r["window"]))
         # bool is an int subclass, but a source flag is not a measurement.
-        if not p or any(type(v) not in (int, float) for v in (r["value"], p["value"])):
+        if not p or any(type(v) not in (int, float) or
+                        isinstance(v, float) and not math.isfinite(v)
+                        for v in (r["value"], p["value"])):
             continue
         days = (dt.datetime.fromisoformat(r["fetched_at"]) - dt.datetime.fromisoformat(p["fetched_at"])).total_seconds() / 86400
         delta = r["value"] - p["value"]
