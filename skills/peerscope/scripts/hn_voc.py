@@ -64,11 +64,15 @@ def main(argv):
     for sid in items:
         d = get(f"{API}/items/{sid}")
         (dest / f"hn_{sid}.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
-        rows = list(flatten(d))
-        print(f"## {item_url(sid)} {d.get('title')} ({len(rows)} comments)")
-        for cid, depth, author, text in rows:
+        rows = []
+        count = 0
+        for cid, depth, author, text in flatten(d):
+            count += 1
             if depth <= 1:
-                print(f"{item_url(cid)} d{depth} {author}: {text[:220]}")
+                rows.append((cid, depth, author, text[:220]))
+        print(f"## {item_url(sid)} {d.get('title')} ({count} comments)")
+        for cid, depth, author, text in rows:
+            print(f"{item_url(cid)} d{depth} {author}: {text}")
     return 0
 
 

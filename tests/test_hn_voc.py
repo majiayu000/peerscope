@@ -100,3 +100,48 @@ def test_search_distinguishes_unknown_comment_counts_from_zero(tmp_path, monkeyp
     assert [line.split()[2] for line in lines] == ["N/A", "N/A", "0", "12"]
     assert [line.split()[1] for line in lines] == ["1", "2", "3", "4"]
     assert all(f"https://news.ycombinator.com/item?id={i}" in line for i, line in enumerate(lines, 1))
+
+
+def test_thread_keeps_only_preview_rows_in_memory(tmp_path, monkeypatch, capsys):
+    import weakref
+
+    thread = {"title": "Synthetic", "children": [
+        {"id": 2, "text": "first", "author": "a", "children": [
+            {"id": 3, "text": "second", "author": "b", "children": [
+                {"id": n, "text": "deeper comment", "author": "c"}
+                for n in range(4, 204)
+            ]},
+        ]},
+    ]}
+    module = runpy.run_path(str(SCRIPT))
+    globals_ = module["main"].__globals__
+    original_flatten = globals_["flatten"]
+
+    class ObservedText(str):
+        pass
+
+    live = weakref.WeakSet()
+    max_live = 0
+
+    def observe(node):
+        nonlocal max_live
+        for cid, depth, author, text in original_flatten(node):
+            # Unique identities prevent equal strings collapsing in the set.
+            observed = ObservedText(f"{cid}: {text}")
+            if depth > 1:
+                live.add(observed)
+                max_live = max(max_live, len(live))
+            yield cid, depth, author, observed
+
+    monkeypatch.setitem(globals_, "get", lambda _url: thread)
+    # Wrap only the outer traversal; recursive calls must use the original.
+    def instrumented(node, *args):
+        return original_flatten(node, *args) if args else observe(node)
+
+    monkeypatch.setitem(globals_, "flatten", instrumented)
+    assert module["main"](["thread", str(tmp_path), "1"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "(202 comments)" in lines[0]
+    assert [line.split()[1] for line in lines[1:]] == ["d0", "d1"]
+    assert json.loads((tmp_path / "hn_1.json").read_text(encoding="utf-8")) == thread
+    assert max_live <= 2
