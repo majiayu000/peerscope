@@ -54,11 +54,19 @@ def inline(s: str) -> str:
         return f"{prefix}{len(spans) - 1};"
 
     s = re.sub(r"`([^`]+)`", keep, s)
+    urls = []
+
+    def link(match):
+        urls.append(match[2])
+        return f'<a href="{prefix}U{len(urls) - 1};" target="_blank" rel="noopener">{match[1]}</a>'
+
+    # Format the visible label, not its literal citation destination.
+    s = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", link, s)
     s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
-    s = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r'<a href="\2" target="_blank" rel="noopener">\1</a>', s)
     s = re.sub(r"\[(E[0-5]|D[0-4])\]", r'<span class="ev ev-\1">\1</span>', s)
     for word, cls in (("优势", "win"), ("持平", "tie"), ("缺口", "gap"), ("不可验证", "na"), ("不可比", "na")):
         s = s.replace(word, f'<span class="v v-{cls}">{word}</span>')
+    s = re.sub(re.escape(prefix) + r"U(\d+);", lambda m: urls[int(m[1])], s)
     return re.sub(re.escape(prefix) + r"(\d+);", lambda m: f"<code>{spans[int(m[1])]}</code>", s)
 
 
