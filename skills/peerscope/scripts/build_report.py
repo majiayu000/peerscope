@@ -56,12 +56,32 @@ def inline(s: str) -> str:
     s = re.sub(r"`([^`]+)`", keep, s)
     urls = []
 
-    def link(match):
-        urls.append(match[2])
-        return f'<a href="{prefix}U{len(urls) - 1};" target="_blank" rel="noopener">{match[1]}</a>'
-
-    # Format the visible label, not its literal citation destination.
-    s = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", link, s)
+    # Scan balanced parentheses in a literal citation destination rather
+    # than treating the first closing parenthesis as the end of the link.
+    # Format the visible label, not the URL.
+    pieces, start = [], 0
+    for match in re.finditer(r"\[([^\]]+)\]\(", s):
+        if match.start() < start:
+            continue
+        depth = 0
+        for end in range(match.end(), len(s)):
+            c = s[end]
+            if c.isspace():
+                break
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                if depth:
+                    depth -= 1
+                else:
+                    if end > match.end():
+                        urls.append(s[match.end():end])
+                        pieces.append(s[start:match.start()])
+                        pieces.append(f'<a href="{prefix}U{len(urls) - 1};" target="_blank" rel="noopener">{match[1]}</a>')
+                        start = end + 1
+                    break
+    pieces.append(s[start:])
+    s = "".join(pieces)
     s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
     s = re.sub(r"\[(E[0-5]|D[0-4])\]", r'<span class="ev ev-\1">\1</span>', s)
     for word, cls in (("优势", "win"), ("持平", "tie"), ("缺口", "gap"), ("不可验证", "na"), ("不可比", "na")):
