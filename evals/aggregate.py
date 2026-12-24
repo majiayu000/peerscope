@@ -12,6 +12,9 @@ def checked_pair(case, labels, grades):
     """Validate a complete paired comparison before computing either score."""
     if not isinstance(labels, dict) or not isinstance(grades, dict):
         sys.exit(f"{case}: expected mappings for blind labels and judge output")
+    for modern, legacy in (("with", "A(with_skill)"), ("without", "B(without_skill)")):
+        if modern in labels and legacy in labels and labels[modern] != labels[legacy]:
+            sys.exit(f"{case}: conflicting blind labels for {modern} and {legacy}")
     pair = {
         "with": labels.get("with", labels.get("A(with_skill)")),
         "without": labels.get("without", labels.get("B(without_skill)")),
