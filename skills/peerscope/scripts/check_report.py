@@ -147,6 +147,9 @@ def main() -> int:
         p = pathlib.Path(arg).expanduser()
         if p.is_dir():
             for f in sorted(p.rglob("*.md")):
+                # The glob also matches directories such as notes.md.
+                if f.is_dir():
+                    continue
                 if not {"evidence", "reviews", "eval"} & set(f.relative_to(p).parts[:-1]):
                     total += check_file(f, p)
         else:
