@@ -128,3 +128,29 @@ def test_multiline_labels_stay_in_one_benchmark_row(tmp_path):
     assert rows[0].endswith("| p50 vs base line |")
     assert rows[2].startswith("| batch job | normal load | 1 | base line | build one |")
     assert rows[2].endswith("| 1.00x |")
+
+
+@pytest.mark.parametrize(("field", "extra"), [
+    ("errors", '"errors": 4, "errors": 0'),
+    ("samples_ms", '"samples_ms": [900], "samples_ms": [1]'),
+    ("product", '"product": "other", "product": "candidate"'),
+    ("scenario", '"scenario": "batch", "scen\\u0061rio": "web"'),
+])
+def test_duplicate_benchmark_fields_cannot_silently_change_evidence(tmp_path, field, extra):
+    assert call_summary(tmp_path).returncode == 0
+    path = tmp_path / "ambiguous.json"
+    row = {"product": "candidate", "scenario": "batch", "load": "normal",
+           "concurrency": 1, "samples_ms": [2], "errors": 0}
+    row.pop(field)
+    path.write_text(json.dumps(row)[:-1] + ", " + extra + "}", encoding="utf-8")
+    out = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                         capture_output=True, text=True)
+    assert out.returncode == 1
+    assert not out.stdout
+    assert out.stderr.strip() == f"{path}: duplicate JSON key {field!r}"
+
+
+def test_benchmark_preserves_distinct_keys_in_separate_objects(tmp_path):
+    out = call_summary(tmp_path, errors=1, metadata=[{"name": "a"}, {"name": "b"}])
+    assert out.returncode == 0, out.stderr
+    assert "| 33.3 |" in out.stdout

@@ -46,6 +46,20 @@ def table_label(value):
     return re.sub(r"(\\*)\|", lambda m: m[1] * 2 + r"\|", value)
 
 
+class DuplicateKeyError(ValueError):
+    pass
+
+
+def unique_object(pairs):
+    """Reject ambiguous raw measurements instead of retaining the last value."""
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise DuplicateKeyError(f"duplicate JSON key {key!r}")
+        obj[key] = value
+    return obj
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("raw")
@@ -63,9 +77,12 @@ def main() -> int:
         if f.is_dir():
             continue
         try:
-            d = json.loads(f.read_text(encoding="utf-8"))
+            d = json.loads(f.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
         except json.JSONDecodeError as exc:
             print(f"{f}: {exc.msg} (line {exc.lineno}, column {exc.colno})", file=sys.stderr)
+            return 1
+        except DuplicateKeyError as exc:
+            print(f"{f}: {exc}", file=sys.stderr)
             return 1
         except UnicodeDecodeError:
             print(f"{f}: expected UTF-8 JSON", file=sys.stderr)
