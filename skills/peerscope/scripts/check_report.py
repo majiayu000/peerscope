@@ -21,7 +21,9 @@ import pathlib
 import re
 import sys
 
-LOCAL_PATH = re.compile(r"(?<![\w.])(/Users/|/home/|/private/|/tmp/|/var/folders/|~/peerscope|[A-Za-z]:\\\\)")
+LOCAL_PATH = re.compile(r"(?<![\w.])(/Users/|/home/|/private/|/tmp/|/var/folders/|~/peerscope)")
+DRIVE_PATH = re.compile(r"(?<![A-Za-z0-9_.])[A-Za-z]:[\\/]")
+HTTP_URL = re.compile(r"(?<![A-Za-z0-9_])https?://[^\s<>\"\x27，。；：！？、]+", re.IGNORECASE)
 UNREACHABLE = re.compile(
     r"随工作区|本轮工作区|工作区存档|工作区里|可以另行提供|另附|附件|"
     r"(?<![\w/])(evidence|reviews|rounds|eval|competitors)/|"
@@ -70,7 +72,8 @@ def scan_line(line: str, has_legend: bool = True) -> list[str]:
     plain = MD_LINK.sub(lambda m: m.group(0).split("](")[0], line)  # keep link text, drop targets
     unlinked = MD_LINK.sub(" ", line)  # text that is not part of any link
     prose = INLINE_CODE.sub(" ", unlinked)  # also drop `code`, e.g. commands like `cat ~/.ssh/id_rsa`
-    if "/Users/" in line or LOCAL_PATH.search(prose):
+    if ("/Users/" in line or LOCAL_PATH.search(prose)
+            or DRIVE_PATH.search(HTTP_URL.sub(" ", prose))):
         hits.append("forwardable: 本机路径")
     if UNREACHABLE.search(unlinked):
         hits.append("forwardable: 指向读者拿不到的文件")
