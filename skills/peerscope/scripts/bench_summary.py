@@ -73,6 +73,7 @@ def main() -> int:
 
     groups = defaultdict(lambda: {"samples": [], "round_p50": [], "errors": 0, "rss": [], "version": set()})
     products = []
+    round_sources = {}
     for f in sorted(raw.rglob("*.json")):
         if f.is_dir():
             continue
@@ -109,6 +110,19 @@ def main() -> int:
                 print(f"{f}: {field} must be a nonblank string", file=sys.stderr)
                 return 1
         key = (d["scenario"], str(d["load"]), concurrency, d["product"])
+        if "round" in d:
+            # One raw record represents a run; a copied file is not a repeat.
+            # Legacy files without an ID cannot be checked for this ambiguity.
+            round_id = d["round"]
+            if type(round_id) is not int and not (isinstance(round_id, str) and round_id.strip()):
+                print(f"{f}: round must be an integer or a nonblank string", file=sys.stderr)
+                return 1
+            identity = (*key, str(d.get("version", "?")), str(round_id))
+            if identity in round_sources:
+                print(f"{f}: duplicate benchmark round {round_id!r}; "
+                      f"already recorded in {round_sources[identity]}", file=sys.stderr)
+                return 1
+            round_sources[identity] = f
         g = groups[key]
         s = d.get("samples_ms", [])
         if not isinstance(s, list):
