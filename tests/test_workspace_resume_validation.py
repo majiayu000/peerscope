@@ -22,6 +22,9 @@ VALID = {"name": "demo", "premise": {"confirmed": True, "confirmed_by": "user"},
 
 @pytest.mark.parametrize(("contents", "message"), [
     (b'{"rounds":', "invalid JSON"),
+    (b'{"rounds":["old"],"premise":{},"peers":[],"rounds":[]}', "duplicate JSON key 'rounds'"),
+    (b'{"rounds":[],"peers":[],"premise":{"confirmed":false,"confirmed":true,"confirmed_by":"user"}}',
+     "duplicate JSON key 'confirmed'"),
     (b'{"name":"\xff"}', "expected UTF-8"),
     (b"[]", "expected a JSON object"),
     (json.dumps(VALID | {"premise": None}).encode(), "premise"),
@@ -45,7 +48,7 @@ def test_invalid_saved_state_fails_before_writing_round(tmp_path, contents, mess
 
 def test_resume_old_state_without_tiers_preserves_other_data(tmp_path):
     state = tmp_path / "state.json"
-    original = VALID | {"custom": {"preserve": True}}
+    original = VALID | {"custom": {"preserve": True, "name": "separate scope"}}
     state.write_text(json.dumps(original), encoding="utf-8")
     result = invoke(tmp_path)
     assert result.returncode == 0, result.stderr
