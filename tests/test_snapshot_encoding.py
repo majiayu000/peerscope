@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/peerscope/scripts/adoption_stats.py"
 
 # Exercise the actual command handler, replacing only the external data source
@@ -52,15 +54,21 @@ def test_write_and_resume_unicode_snapshot_under_ascii_locale(tmp_path):
     assert all(r["caveat"] == "中文" for r in rows)
 
 
-def test_read_existing_utf8_snapshot_under_ascii_locale(tmp_path):
+@pytest.mark.parametrize("ending", [b"", b"\n", b"\r\n"], ids=["no-newline", "lf", "crlf"])
+def test_read_existing_utf8_snapshot_under_ascii_locale(tmp_path, ending):
     history = tmp_path / "hn_sample.jsonl"
     baseline = dict(kind="hn", name="sample", metric="stories_over_100pts",
                     value=12, window="all-time", source_url="fixture",
                     fetched_at="2026-10-01T00:00:00+00:00", caveat="旧记录")
-    original = (json.dumps(baseline, ensure_ascii=False) + "\n").encode("utf-8")
+    original = json.dumps(baseline, ensure_ascii=False).encode("utf-8") + ending
     history.write_bytes(original)
     result = collect(tmp_path, "2026-10-03T00:00:00+00:00", 10)
     assert result.returncode == 0, result.stderr
     rows = list(map(json.loads, result.stdout.decode("utf-8").splitlines()))
     assert [r["value"] for r in rows] == [10, -2, -1]
-    assert history.read_bytes().startswith(original)
+    saved = history.read_bytes()
+    assert saved.startswith(original)
+    assert [json.loads(line)["value"] for line in saved.splitlines()] == [12, 10]
+    resumed = collect(tmp_path, "2026-10-05T00:00:00+00:00", 13)
+    assert resumed.returncode == 0, resumed.stderr
+    assert [json.loads(line)["value"] for line in resumed.stdout.splitlines()] == [13, 3, 1.5]
