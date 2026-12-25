@@ -36,6 +36,20 @@ PREMISE_TEMPLATE = {
 }
 
 
+class DuplicateStateKey(ValueError):
+    pass
+
+
+def unique_state_object(pairs):
+    """Do not discard saved data before a resume rewrites the state file."""
+    state = {}
+    for key, value in pairs:
+        if key in state:
+            raise DuplicateStateKey(f"duplicate JSON key {key!r}")
+        state[key] = value
+    return state
+
+
 def calendar_date(value: str) -> str:
     message = "expected a valid calendar date in YYYYMMDD format"
     if len(value) != 8 or not value.isascii() or not value.isdigit():
@@ -71,7 +85,11 @@ def main() -> int:
     if state_path.exists():
         # Resume must not seed files or rewrite an unreadable/malformed state.
         try:
-            state = json.loads(state_path.read_text(encoding="utf-8"))
+            state = json.loads(state_path.read_text(encoding="utf-8"),
+                               object_pairs_hook=unique_state_object)
+        except DuplicateStateKey as exc:
+            print(f"{state_path}: {exc}", file=sys.stderr)
+            return 1
         except json.JSONDecodeError as exc:
             print(f"{state_path}: invalid JSON ({exc.msg}, line {exc.lineno}, column {exc.colno})", file=sys.stderr)
             return 1
