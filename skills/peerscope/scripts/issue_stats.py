@@ -40,7 +40,9 @@ def main() -> int:
 
     now = dt.datetime.now(dt.timezone.utc)
     since = (now - dt.timedelta(days=a.days)).date().isoformat()
-    fields = "number,title,author,state,createdAt,closedAt,updatedAt,labels,reactionGroups,url,comments"
+    fields = "number,title,author,state,createdAt,closedAt,updatedAt,labels,reactionGroups,url"
+    if a.sample_comments:
+        fields += ",comments"
     issues = gh(["issue", "list", "-R", a.repo, "--state", "all", "--limit", str(a.limit),
                  "--search", f"created:>={since}", "--json", fields])
 
