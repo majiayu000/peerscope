@@ -103,3 +103,35 @@ def test_claim_scanner_skips_markdown_named_directories(tmp_path):
         f"{Path('notes.md/comparison.md')}:1\t[[E1]]\t更快 [E1]"
     ]
     assert "1 条强结论" in result.stderr
+
+
+@pytest.mark.parametrize("boundary", ["。", "；", "！", "？", ". ", "; ", "! ", "? "])
+def test_unrelated_negation_does_not_hide_asserted_claims(tmp_path, boundary):
+    report = tmp_path / "report.md"
+    report.write_text(
+        f"未实测，不能说领先{boundary}导出更快 [E1]\n"
+        f"导出更快 [E1]{boundary}没有证据表明导入更快\n"
+        f"未实测，不能说领先{boundary}没有证据表明导入更快\n"
+        "未实测 v1.2 的导出是否更快\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert [line.split("\t", 2)[:2] for line in result.stdout.splitlines()] == [
+        ["report.md:1", "[[E1]]"], ["report.md:2", "[[E1]]"],
+    ]
+    assert "2 条强结论" in result.stderr
+
+
+def test_mixed_sentence_preview_centres_on_the_asserted_claim(tmp_path):
+    report = tmp_path / "report.md"
+    report.write_text("没有证据表明 A 领先。" + "背景" * 90 + "B 导出更快 [E1]\n",
+                      encoding="utf-8")
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    location, tags, preview = result.stdout.rstrip("\n").split("\t")
+    assert (location, tags) == ("report.md:1", "[[E1]]")
+    assert preview.startswith("…") and "B 导出更快 [E1]" in preview
+    assert len(preview) <= 140
