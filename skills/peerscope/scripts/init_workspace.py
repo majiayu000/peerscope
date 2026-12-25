@@ -67,10 +67,30 @@ def main() -> int:
             ap.error("--name must be valid UTF-8")
 
     root = pathlib.Path(a.root).expanduser().resolve()
-    (root / "competitors").mkdir(parents=True, exist_ok=True)
     state_path = root / "state.json"
     if state_path.exists():
-        state = json.loads(state_path.read_text(encoding="utf-8"))
+        # Resume must not seed files or rewrite an unreadable/malformed state.
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            print(f"{state_path}: invalid JSON ({exc.msg}, line {exc.lineno}, column {exc.colno})", file=sys.stderr)
+            return 1
+        except UnicodeDecodeError:
+            print(f"{state_path}: expected UTF-8 JSON", file=sys.stderr)
+            return 1
+        except OSError as exc:
+            print(f"{state_path}: cannot read saved state ({exc.strerror})", file=sys.stderr)
+            return 1
+        if not isinstance(state, dict):
+            print(f"{state_path}: expected a JSON object", file=sys.stderr)
+            return 1
+        for field, kind in (("premise", dict), ("peers", list), ("rounds", list), ("tiers", dict)):
+            if field == "tiers" and field not in state:  # old workspaces omitted tiers
+                continue
+            if not isinstance(state.get(field), kind):
+                expected = "object" if kind is dict else "array"
+                print(f"{state_path}: {field} must be a JSON {expected}", file=sys.stderr)
+                return 1
         resumed = True
     else:
         state = {
@@ -87,6 +107,10 @@ def main() -> int:
     round_id = f"{a.date}-s{a.stage}"
     tiers = state.setdefault("tiers", {})
     tier = a.tier if a.tier is not None else tiers.get(round_id, "standard")
+    if tier not in ("quick", "standard", "deep"):
+        print(f"{state_path}: invalid saved tier for {round_id}", file=sys.stderr)
+        return 1
+    (root / "competitors").mkdir(parents=True, exist_ok=True)
     rdir = root / "rounds" / round_id
     for sub in ("eval", "evidence"):
         (rdir / sub).mkdir(parents=True, exist_ok=True)
