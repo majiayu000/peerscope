@@ -46,7 +46,15 @@ def read_eval_json(path):
         return obj
 
     try:
+        if path.parent.is_file():
+            sys.exit(f"{path.name}: evaluation input parent is not a directory")
+        if path.is_dir():
+            sys.exit(f"{path.name}: expected an evaluation file, got a directory")
         return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    except IsADirectoryError:
+        sys.exit(f"{path.name}: expected an evaluation file, got a directory")
+    except NotADirectoryError:
+        sys.exit(f"{path.name}: evaluation input parent is not a directory")
     except FileNotFoundError:
         sys.exit(f"{path.name}: missing evaluation input")
     except UnicodeDecodeError:
