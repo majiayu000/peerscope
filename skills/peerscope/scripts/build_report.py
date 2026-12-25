@@ -36,6 +36,7 @@ import pathlib
 import re
 import shutil
 import sys
+from urllib.request import pathname2url
 
 MD_FILES = [("结论", "00-README.md"), ("竞品调研", "01-competitor-research.md"),
             ("追赶台账", "03-catchup-ledger.md"), ("增长", "04-growth.md"),
@@ -182,11 +183,14 @@ def copy_media(rdir: pathlib.Path, data: dict) -> None:
             item["src"] = str(dst.relative_to(rdir))
 
 
-def mark_missing(rdir: pathlib.Path, data: dict) -> None:
+def prepare_media_urls(rdir: pathlib.Path, data: dict) -> None:
     for s in data.get("samples", []):
         for item in [s.get("input")] + list(s.get("variants", [])):
             if item and item.get("src") and not re.match(r"^https?://", item["src"]):
                 item["missing"] = item.get("missing") or not (rdir / item["src"]).is_file()
+                if not item["missing"]:
+                    # A literal filename such as "take#2.mp4" is not a URL.
+                    item["src"] = pathname2url(item["src"])
 
 
 CSS = r"""
@@ -337,7 +341,7 @@ def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | Non
         data = checked_report_data(rdir)
     if copy:
         copy_media(rdir, data)
-    mark_missing(rdir, data)
+    prepare_media_urls(rdir, data)
     if data.get("samples"):
         tabs.insert(0, ("cmp", "对比"))
         helps = "".join(f"<dt>{html.escape(k)}</dt><dd>{html.escape(v)}</dd>" for k, v in data.get("metrics_help", {}).items())
