@@ -22,7 +22,7 @@ report.json schema:
      "rank": {"我方": 1, "Topaz": 2}, "verdict": "…", "invalid": ["FlashVSR"]}
   ]
 }
-Media paths are relative to the round dir. --copy-media copies them into report_assets/ so the
+Sample IDs must be unique, nonblank strings. Media paths are relative to the round dir. --copy-media copies them into report_assets/ so the
 page works offline when moved. The page: one page for all samples; multi-tag filter; input pinned
 first; 2-up split slider at 100% pixels with draggable divider; N-up grid; synced play / seek /
 frame-step / zoom; in-page lightbox; blind mode (hidden names, seeded shuffle, GSB votes export);
@@ -300,6 +300,23 @@ tabs();renderCompare();
 """
 
 
+def checked_report_data(rdir: pathlib.Path) -> dict:
+    data = read_report_data(rdir)
+    config = rdir / "report.json"
+    if not isinstance(data, dict) or not isinstance(data.get("samples", []), list):
+        raise SystemExit(f"{config}: expected a report object with an optional samples array")
+    # Selection, share links and blind votes all address samples by their exact ID.
+    seen = {}
+    for index, sample in enumerate(data.get("samples", [])):
+        sid = sample.get("id") if isinstance(sample, dict) else None
+        if not isinstance(sid, str) or not sid.strip():
+            raise SystemExit(f"{config}: samples[{index}].id must be a nonblank string")
+        if sid in seen:
+            raise SystemExit(f"{config}: samples[{index}].id duplicates samples[{seen[sid]}].id: {sid!r}")
+        seen[sid] = index
+    return data
+
+
 def read_report_data(rdir: pathlib.Path) -> dict:
     config = rdir / "report.json"
     return json.loads(config.read_text(encoding="utf-8")) if config.exists() else {"samples": []}
@@ -317,7 +334,7 @@ def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | Non
             tabs.append((tid, name))
             bodies.append(f'<section class="tab" id="{tid}">{md_to_html(markdown)}</section>')
     if data is None:
-        data = read_report_data(rdir)
+        data = checked_report_data(rdir)
     if copy:
         copy_media(rdir, data)
     mark_missing(rdir, data)
@@ -357,7 +374,7 @@ def main() -> int:
     ap.add_argument("--title")
     a = ap.parse_args()
     rdir = pathlib.Path(a.round_dir).expanduser().resolve()
-    data = read_report_data(rdir)
+    data = checked_report_data(rdir)
     # Record original source paths before the renderer rewrites copied media.
     missing = [i.get("src") for s in data.get("samples", []) for i in [s.get("input")] + s.get("variants", [])
                if i and i.get("src") and not re.match(r"^https?://", i["src"]) and not (rdir / i["src"]).is_file()]
