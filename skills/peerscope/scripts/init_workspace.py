@@ -91,6 +91,16 @@ def main() -> int:
                 expected = "object" if kind is dict else "array"
                 print(f"{state_path}: {field} must be a JSON {expected}", file=sys.stderr)
                 return 1
+        # Missing confirmation means undecided in legacy workspaces. Never
+        # describe an assumption, or a truthy non-boolean, as user-confirmed.
+        premise = state["premise"]
+        confirmed = premise.get("confirmed", False)
+        if not isinstance(confirmed, bool):
+            print(f"{state_path}: premise.confirmed must be a JSON boolean", file=sys.stderr)
+            return 1
+        if confirmed and premise.get("confirmed_by") != "user":
+            print(f'{state_path}: premise.confirmed=true requires premise.confirmed_by="user"', file=sys.stderr)
+            return 1
         resumed = True
     else:
         state = {
