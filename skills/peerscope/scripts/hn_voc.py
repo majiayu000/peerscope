@@ -39,6 +39,10 @@ def get(url, attempts=3, base_delay=2.0):
 class CommentText(HTMLParser):
     """Extract visible comment text without leaking quoted HTML attributes."""
 
+    # HN markup uses paragraphs, line breaks and preformatted blocks.
+    # Inline links/emphasis and invisible comments do not add whitespace.
+    BREAK_TAGS = {"p", "br", "pre", "blockquote", "div", "li", "hr"}
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts = []
@@ -47,13 +51,12 @@ class CommentText(HTMLParser):
         self.parts.append(data)
 
     def handle_starttag(self, tag, attrs):
-        self.parts.append(" ")
+        if tag in self.BREAK_TAGS:
+            self.parts.append(" ")
 
     def handle_endtag(self, tag):
-        self.parts.append(" ")
-
-    def handle_comment(self, data):
-        self.parts.append(" ")
+        if tag in self.BREAK_TAGS:
+            self.parts.append(" ")
 
 
 def comment_text(markup):
