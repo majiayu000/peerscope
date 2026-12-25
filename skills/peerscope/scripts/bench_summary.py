@@ -157,10 +157,11 @@ def main() -> int:
     print(f"| scenario | load | conc | product | version | n | p50 ms | p95 ms | p99 ms | CV(p50) | err% | RSS MB | p50 vs {table_label(base)} |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     # Every group supplies up to three percentiles and may also be a baseline.
-    # Sort its pooled measurements once; reuse the median for every comparison.
+    # Sort the owned pooled measurements in place once; reuse the median
+    # for every comparison without allocating a second list of sample references.
     medians = {}
     for key, g in groups.items():
-        g["samples"] = sorted(g["samples"])
+        g["samples"].sort()
         medians[key] = _pct_sorted(g["samples"], 0.5) if g["samples"] else None
     for key in sorted(groups):
         sc, load, conc, prod = key
