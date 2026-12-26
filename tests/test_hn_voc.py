@@ -139,3 +139,40 @@ def test_thread_keeps_inline_quote_text_and_block_boundaries(tmp_path, monkeypat
         "v2.1 fixes C++. Use pkg/cli. Check cost. a & b Done."
     )
     assert json.loads((tmp_path / "hn_1.json").read_text(encoding="utf-8")) == thread
+
+
+def test_thread_export_does_not_retain_unprinted_comment_text(tmp_path, monkeypatch, capsys):
+    import tracemalloc
+
+    # The entire fetched tree is already in memory; measure the extra memory
+    # used by the real thread export/summary, including the output file.
+    text = "café " * 160
+    nested = [{"id": i, "text": text, "children": []} for i in range(10, 1210)]
+    thread = {"title": "Synthetic thread", "children": [
+        {"id": 2, "text": "root", "children": [
+            {"id": 3, "text": "reply", "children": nested},
+        ]},
+        {"id": 4, "text": "<!-- invisible -->", "children": None},
+    ]}
+    ns = runpy.run_path(str(SCRIPT))
+    main = ns["main"]
+    monkeypatch.setitem(main.__globals__, "get", lambda *_a, **_kw: thread)
+    # Establish expected serialization before tracing, and keep it outside
+    # the measured operation so the comparison doesn't hide allocations.
+    expected = json.dumps(thread, ensure_ascii=False).encode("utf-8")
+    tracemalloc.start()
+    try:
+        assert main(["thread", str(tmp_path), "1"]) == 0
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert (tmp_path / "hn_1.json").read_bytes() == expected
+    lines = capsys.readouterr().out.splitlines()
+    assert lines == [
+        "## https://news.ycombinator.com/item?id=1 Synthetic thread (1202 comments)",
+        "https://news.ycombinator.com/item?id=2 d0 None: root",
+        "https://news.ycombinator.com/item?id=3 d1 None: reply",
+    ]
+    # Peak extra allocation should be below half of the serialized payload:
+    # an entire extra encoded copy or all omitted rows would exceed this.
+    assert peak < len(expected) // 2, (peak, len(expected))

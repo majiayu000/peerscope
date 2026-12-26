@@ -93,12 +93,19 @@ def main(argv):
     dest.mkdir(parents=True, exist_ok=True)
     for sid in items:
         d = get(f"{API}/items/{sid}")
-        (dest / f"hn_{sid}.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
-        rows = list(flatten(d))
-        print(f"## {item_url(sid)} {d.get('title')} ({len(rows)} comments)")
-        for cid, depth, author, text in rows:
+        # Stream the complete evidence instead of allocating another full
+        # serialized copy; keep only the text actually shown in the preview.
+        with (dest / f"hn_{sid}.json").open("w", encoding="utf-8") as out:
+            json.dump(d, out, ensure_ascii=False)
+        count = 0
+        preview = []
+        for cid, depth, author, text in flatten(d):
+            count += 1
             if depth <= 1:
-                print(f"{item_url(cid)} d{depth} {author}: {text[:220]}")
+                preview.append((cid, depth, author, text[:220]))
+        print(f"## {item_url(sid)} {d.get('title')} ({count} comments)")
+        for cid, depth, author, text in preview:
+            print(f"{item_url(cid)} d{depth} {author}: {text}")
     return 0
 
 
