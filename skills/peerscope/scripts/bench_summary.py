@@ -157,7 +157,13 @@ def main() -> int:
                 print(f"{f}: rss_mb must be a finite nonnegative number", file=sys.stderr)
                 return 1
             g["rss"].append(float(rss))
-        g["version"].add(str(d.get("version", "?")))
+        version = str(d.get("version", "?"))
+        if g["version"] and version not in g["version"]:
+            prior = next(iter(g["version"]))
+            print(f"{f}: mixed versions for {key!r}: {prior!r} and {version!r}; "
+                  "separate the benchmark runs before comparing", file=sys.stderr)
+            return 1
+        g["version"].add(version)
         if d["product"] not in products:
             products.append(d["product"])
     if not groups:
