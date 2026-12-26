@@ -337,7 +337,7 @@ def read_report_data(rdir: pathlib.Path) -> dict:
             obj[key] = value
         return obj
 
-    return json.loads(config.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    return json.loads(config.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_object)
 
 
 def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | None = None) -> pathlib.Path:
@@ -346,7 +346,7 @@ def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | Non
         p = rdir / rel
         if not p.exists():
             continue
-        markdown = p.read_text(encoding="utf-8")
+        markdown = p.read_text(encoding="utf-8-sig")
         if markdown.strip():
             tid = f"t{len(tabs)}"
             tabs.append((tid, name))
