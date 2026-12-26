@@ -262,7 +262,7 @@ if(st.mode==='split'){st.a=Math.min(st.a,its.length-1);st.b=Math.min(st.b,its.le
 const opt=(k)=>`<select class="ctl" data-pick="${k}">${its.map((it,i)=>`<option value="${i}" ${st[k]===i?'selected':''}>${label(it,i)}</option>`).join('')}</select>`;
 view.innerHTML=meta+`<div class="bar">左 ${opt('a')} 右 ${opt('b')}<span class="help">拖动白线对比；100% 像素，滚动查看细节</span></div><div class="stage"><div class="split"><div class="layer base">${media(its[st.b])}</div><div class="layer top">${media(its[st.a])}</div><span class="lab" style="left:6px">${label(its[st.a],st.a)}</span><span class="lab rl">${label(its[st.b],st.b)}</span><div class="div"></div></div></div>`;
 view.querySelectorAll('[data-pick]').forEach(sel=>sel.onchange=()=>{st[sel.dataset.pick]=+sel.value;renderCompare();save()});setupSplit(view,s)}
-else{const n=its.length;const cols=n<=2?n:(n<=4?2:3);view.innerHTML=meta+`<div class="grid" style="grid-template-columns:repeat(${cols},1fr)">${its.map((it,i)=>`<div class="cell ${inv.has(it.name)?'bad':''}"><div class="box" style="--ar:${ar(s)}">${media(it,'g')}</div><div class="cap"><b>${label(it,i)}</b><span>${it.res||''}</span>${!it._input?vote(s,i):''}</div></div>`).join('')}</div>`;
+else{const n=its.length;const cols=n<=2?n:(n<=4?2:3);view.innerHTML=meta+`<div class="grid" style="grid-template-columns:repeat(${cols},1fr)">${its.map((it,i)=>`<div class="cell ${inv.has(it.name)?'bad':''}"><div class="box" style="--ar:${ar(s)}">${media(it,'g')}</div><div class="cap"><b>${label(it,i)}</b><span>${it.res||''}</span>${!it._input?vote(s,i,it,inv):''}</div></div>`).join('')}</div>`;
 view.querySelectorAll('.box img,.box video').forEach(m=>{m.style.transform=`scale(${Math.max(1,st.zoom)})`;m.onclick=()=>lightbox(m.getAttribute('src'));m.onmousemove=e=>{const r=m.getBoundingClientRect();view.querySelectorAll('.box').forEach(b=>{b.style.setProperty('--ox',((e.clientX-r.left)/r.width*100)+'%');b.style.setProperty('--oy',((e.clientY-r.top)/r.height*100)+'%')})}});
 view.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
   const i=Number(b.dataset.v);
@@ -273,8 +273,9 @@ syncVideos(view,s)}
 // Keep names and sample IDs as data, not as delimiter-separated fields.
 const VOTES=new Map();
 function voteKey(s,i){return JSON.stringify([s.id,i])}
-function vote(s,i){
+function vote(s,i,it,invalid){
   if(!st.blind)return'';
+  if(!it.src||it.missing||invalid.has(it.name))return '<span>不可评分</span>';
   const cur=VOTES.get(voteKey(s,i))?.vote;
   return`<span class="vote">${['好','同','差'].map(g=>`<button class="ctl ${cur===g?'on':''}" data-v="${i}" data-grade="${g}">${g}</button>`).join('')}</span>`
 }
