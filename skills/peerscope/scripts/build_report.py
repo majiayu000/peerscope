@@ -257,7 +257,7 @@ function hashStr(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math
 function items(s){let v=[...(s.variants||[])];if(st.blind){const r=rng(hashStr(s.id));v=v.map(x=>[r(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1])}return[{...s.input,_input:1},...v]}
 function label(it,i){return it._input?(it.label||'原始输入'):(st.blind?('方案 '+String.fromCharCode(64+i)):it.name)}
 function isVid(src){return/\.(mp4|webm|mov|m4v)$/i.test((src||'').split(/[?#]/,1)[0])}
-function media(it,cls){if(!it||!it.src||it.missing)return`<div class="miss">缺失：${it&&it.src||''}</div>`;return isVid(it.src)?`<video class="${cls||''}" src="${it.src}" muted playsinline preload="metadata"></video>`:`<img class="${cls||''}" src="${it.src}" alt="">`}
+function media(it,cls){if(!it||!it.src||it.missing)return st.blind?'<div class="miss">缺失媒体</div>':`<div class="miss">缺失：${it&&it.src||''}</div>`;return isVid(it.src)?`<video class="${cls||''}" src="${it.src}" muted playsinline preload="metadata"></video>`:`<img class="${cls||''}" src="${it.src}" alt="">`}
 function ar(s){const r=(s.input&&s.input.res||'16x9').split('x').map(Number);return r[0]&&r[1]?r[0]+'/'+r[1]:'16/9'}
 const allTags=[...new Set(S.flatMap(s=>s.tags||[]))];
 function visible(){return S.filter(s=>st.tags.every(t=>(s.tags||[]).includes(t)))}
