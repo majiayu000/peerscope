@@ -40,7 +40,7 @@ def main() -> int:
         rel = f.relative_to(rdir)
         if "evidence" in rel.parts or "reviews" in rel.parts or not f.is_file():
             continue
-        for i, line in prose_lines(f.read_text(encoding="utf-8", errors="ignore")):
+        for i, line in prose_lines(f.read_text(encoding="utf-8-sig", errors="ignore")):
             for text, end in asserted_claims(line):
                 tags = ",".join(TAG.findall(text)) or "无标注"
                 start = max(0, end - 110) if end > 140 else 0
