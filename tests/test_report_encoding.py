@@ -61,3 +61,23 @@ def test_inline_code_stays_literal_when_rendering_evidence():
         '<strong>Use <code>x</code></strong>: <code>[E4] **draft** &lt;sample&gt;</code>'
         ' vs <span class="ev ev-E4">E4</span>'
     )
+
+
+@pytest.mark.parametrize("bom_file", ["report.json", "00-README.md", "01-competitor-research.md"])
+def test_utf8_bom_report_inputs_match_plain_utf8(tmp_path, bom_file):
+    # Editors such as Windows Notepad may save UTF-8 report inputs with a BOM.
+    inputs = {
+        "report.json": json.dumps({"title": "报告", "samples": []}, ensure_ascii=False),
+        "00-README.md": "# 结果\n正文\n",
+        "01-competitor-research.md": " \n",
+    }
+    for name, content in inputs.items():
+        (tmp_path / name).write_text(content, encoding="utf-8")
+    command = [sys.executable, str(SCRIPT), str(tmp_path)]
+    baseline = subprocess.run(command, capture_output=True, check=True)
+    page = (tmp_path / "report.html").read_bytes()
+    (tmp_path / bom_file).write_text(inputs[bom_file], encoding="utf-8-sig")
+    result = subprocess.run(command, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "report.html").read_bytes() == page
+    assert json.loads(result.stdout) == json.loads(baseline.stdout)

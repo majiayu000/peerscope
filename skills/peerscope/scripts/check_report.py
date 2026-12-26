@@ -21,7 +21,8 @@ import pathlib
 import re
 import sys
 
-LOCAL_PATH = re.compile(r"(?<![\w.])(/Users/|/home/|/private/|/tmp/|/var/folders/|~/peerscope|[A-Za-z]:\\\\)")
+LOCAL_PATH = re.compile(r"(?<![\w.])(/Users/|/home/|/private/|/tmp/|/var/folders/|~/peerscope)")
+DRIVE_PATH = re.compile(r"(?<![A-Za-z0-9_.])[A-Za-z]:[\\/]")
 UNREACHABLE = re.compile(
     r"随工作区|本轮工作区|工作区存档|工作区里|可以另行提供|另附|附件|"
     r"(?<![\w/])(evidence|reviews|rounds|eval|competitors)/|"
@@ -54,6 +55,12 @@ EVIDENCE_CODE = re.compile(r"(?<![A-Za-z0-9])[ED][0-5](?![0-9A-Za-z])")
 LEGEND = re.compile(r"图例|证据等级[:：]")
 MD_LINK = re.compile(r"\[[^\]]*\]\([^)]*\)")
 INLINE_CODE = re.compile(r"`[^`]*`")
+# Mask whole HTTP destinations before MD_LINK can truncate them at an inner ')'.
+DRIVE_IGNORED = re.compile(
+    rf"{INLINE_CODE.pattern}|"
+    r"""(?:\[[^\]]*\]\(|(?<![A-Za-z0-9_]))https?://[^\s<>"'`|，。；：！？、]+|"""
+    rf"{MD_LINK.pattern}", re.IGNORECASE,
+)
 
 ABSENCE = re.compile(
     r"都没有|均没有|都不支持|均不支持|没有一家|别家没有|别人没有|竞品没有|对手没有|同类(都)?没有|"
@@ -70,7 +77,8 @@ def scan_line(line: str, has_legend: bool = True) -> list[str]:
     plain = MD_LINK.sub(lambda m: m.group(0).split("](")[0], line)  # keep link text, drop targets
     unlinked = MD_LINK.sub(" ", line)  # text that is not part of any link
     prose = INLINE_CODE.sub(" ", unlinked)  # also drop `code`, e.g. commands like `cat ~/.ssh/id_rsa`
-    if "/Users/" in line or LOCAL_PATH.search(prose):
+    if ("/Users/" in line or LOCAL_PATH.search(prose)
+            or DRIVE_PATH.search(DRIVE_IGNORED.sub(" ", line))):
         hits.append("forwardable: 本机路径")
     if UNREACHABLE.search(unlinked):
         hits.append("forwardable: 指向读者拿不到的文件")
@@ -129,11 +137,17 @@ def prose_lines(text: str):
 
 def check_file(path: pathlib.Path, root: pathlib.Path) -> int:
     n = 0
-    lines = list(prose_lines(path.read_text(encoding="utf-8-sig", errors="ignore")))
+    label = path.relative_to(root) if path != root else path.name
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        print(f"{label}: 不是有效的 UTF-8 Markdown；请重新导出为 UTF-8。", file=sys.stderr)
+        return 1
+    lines = list(prose_lines(text))
     has_legend = any(LEGEND.search(line) for _, line in lines)
     for i, line in lines:
         for h in scan_line(line, has_legend):
-            print(f"{path.relative_to(root) if path != root else path.name}:{i}\t{h}\t{line.strip()[:120]}")
+            print(f"{label}:{i}\t{h}\t{line.strip()[:120]}")
             n += 1
     return n
 
@@ -155,7 +169,7 @@ def main() -> int:
         else:
             total += check_file(p, p)
     if total:
-        print(f"\n{total} 处需要改：补链接、改写成读者能看懂的话，或把说法降级。", file=sys.stderr)
+        print(f"\n{total} 处需要改，请查看上方诊断。", file=sys.stderr)
         return 1
     print("没有发现问题。", file=sys.stderr)
     return 0

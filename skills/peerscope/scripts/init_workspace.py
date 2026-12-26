@@ -36,6 +36,20 @@ PREMISE_TEMPLATE = {
 }
 
 
+class DuplicateStateKey(ValueError):
+    pass
+
+
+def unique_state_object(pairs):
+    """Do not discard saved data before a resume rewrites the state file."""
+    state = {}
+    for key, value in pairs:
+        if key in state:
+            raise DuplicateStateKey(f"duplicate JSON key {key!r}")
+        state[key] = value
+    return state
+
+
 def calendar_date(value: str) -> str:
     message = "expected a valid calendar date in YYYYMMDD format"
     if len(value) != 8 or not value.isascii() or not value.isdigit():
@@ -67,10 +81,44 @@ def main() -> int:
             ap.error("--name must be valid UTF-8")
 
     root = pathlib.Path(a.root).expanduser().resolve()
-    (root / "competitors").mkdir(parents=True, exist_ok=True)
     state_path = root / "state.json"
     if state_path.exists():
-        state = json.loads(state_path.read_text(encoding="utf-8"))
+        # Resume must not seed files or rewrite an unreadable/malformed state.
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"),
+                               object_pairs_hook=unique_state_object)
+        except DuplicateStateKey as exc:
+            print(f"{state_path}: {exc}", file=sys.stderr)
+            return 1
+        except json.JSONDecodeError as exc:
+            print(f"{state_path}: invalid JSON ({exc.msg}, line {exc.lineno}, column {exc.colno})", file=sys.stderr)
+            return 1
+        except UnicodeDecodeError:
+            print(f"{state_path}: expected UTF-8 JSON", file=sys.stderr)
+            return 1
+        except OSError as exc:
+            print(f"{state_path}: cannot read saved state ({exc.strerror})", file=sys.stderr)
+            return 1
+        if not isinstance(state, dict):
+            print(f"{state_path}: expected a JSON object", file=sys.stderr)
+            return 1
+        for field, kind in (("premise", dict), ("peers", list), ("rounds", list), ("tiers", dict)):
+            if field == "tiers" and field not in state:  # old workspaces omitted tiers
+                continue
+            if not isinstance(state.get(field), kind):
+                expected = "object" if kind is dict else "array"
+                print(f"{state_path}: {field} must be a JSON {expected}", file=sys.stderr)
+                return 1
+        # Missing confirmation means undecided in legacy workspaces. Never
+        # describe an assumption, or a truthy non-boolean, as user-confirmed.
+        premise = state["premise"]
+        confirmed = premise.get("confirmed", False)
+        if not isinstance(confirmed, bool):
+            print(f"{state_path}: premise.confirmed must be a JSON boolean", file=sys.stderr)
+            return 1
+        if confirmed and premise.get("confirmed_by") != "user":
+            print(f'{state_path}: premise.confirmed=true requires premise.confirmed_by="user"', file=sys.stderr)
+            return 1
         resumed = True
     else:
         state = {
@@ -87,6 +135,23 @@ def main() -> int:
     round_id = f"{a.date}-s{a.stage}"
     tiers = state.setdefault("tiers", {})
     tier = a.tier if a.tier is not None else tiers.get(round_id, "standard")
+    if tier not in ("quick", "standard", "deep"):
+        print(f"{state_path}: invalid saved tier for {round_id}", file=sys.stderr)
+        return 1
+    if a.stage != "G":
+        state["stage"] = int(a.stage)
+    tiers[round_id] = tier
+    if round_id not in state["rounds"]:
+        state["rounds"].append(round_id)
+    # JSON accepts escaped lone surrogates. Encode before creating any files
+    # so an unwritable key/value cannot leave a partial round or empty state.
+    try:
+        state_bytes = (json.dumps(state, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    except UnicodeEncodeError:
+        print(f"{state_path}: invalid Unicode (unpaired surrogate in workspace state)", file=sys.stderr)
+        return 1
+
+    (root / "competitors").mkdir(parents=True, exist_ok=True)
     rdir = root / "rounds" / round_id
     for sub in ("eval", "evidence"):
         (rdir / sub).mkdir(parents=True, exist_ok=True)
@@ -109,12 +174,7 @@ def main() -> int:
         if not dst.exists():
             dst.write_text(f"# {product_name} — {name[3:-3]} — {round_id}\n", encoding="utf-8")
 
-    if a.stage != "G":
-        state["stage"] = int(a.stage)
-    tiers[round_id] = tier
-    if round_id not in state["rounds"]:
-        state["rounds"].append(round_id)
-    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    state_path.write_bytes(state_bytes)
 
     prev = [r for r in state["rounds"] if r != round_id]
     print(json.dumps({

@@ -21,8 +21,10 @@ A staged competitive-analysis skill for Claude Code and Codex: compare your prod
 ```bash
 git clone https://github.com/majiayu000/peerscope.git
 cd peerscope
-./install.sh   # symlinks skills/peerscope into ~/.claude/skills and ~/.codex/skills
+./install.sh
 ```
+
+Initialize Claude Code or Codex before running the installer. For each existing host directory (`~/.claude` or `~/.codex`), the script creates `skills/` if needed and links the skill there. It skips a missing host.
 
 Then ask your agent things like "compare my product with X", "is this worth building?", "what are we still missing vs competitors?".
 

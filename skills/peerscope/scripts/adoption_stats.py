@@ -310,9 +310,14 @@ def main() -> int:
             d.mkdir(parents=True, exist_ok=True)
             f = d / f"{kind}_{name.replace('/', '__').replace('@', '_at_')}.jsonl"
             prev = previous_snapshot(f, kind, name)
-            with f.open("a", encoding="utf-8") as fh:
+            with f.open("a+b") as fh:
+                # A complete final JSON record need not have a trailing newline.
+                if fh.seek(0, 2):
+                    fh.seek(-1, 2)
+                    if fh.read(1) != b"\n":
+                        fh.write(b"\n")
                 for r in rows:
-                    fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+                    fh.write((json.dumps(r, ensure_ascii=False) + "\n").encode("utf-8"))
             rows += snapshot_deltas(prev, rows)
         for r in rows:
             print(json.dumps(r, ensure_ascii=False))

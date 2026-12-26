@@ -6,7 +6,7 @@ import pathlib
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "skills/peerscope/scripts/bench_summary.py"
 
 
-def test_sorts_pooled_samples_once_per_group(tmp_path, monkeypatch, capsys):
+def test_sorts_pooled_samples_without_copying_group_lists(tmp_path, monkeypatch, capsys):
     spec = importlib.util.spec_from_file_location("bench_summary", SCRIPT)
     bench = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bench)
@@ -29,4 +29,4 @@ def test_sorts_pooled_samples_once_per_group(tmp_path, monkeypatch, capsys):
     assert "| 4 | 3.00 | 5.00 | 5.00 |" in lines[2]
     assert "| 4 | 6.00 | 9.40 | 9.88 |" in lines[3]
     assert lines[3].endswith("| 2.00x |")
-    assert len(pooled_sorts) == 2
+    assert pooled_sorts == []

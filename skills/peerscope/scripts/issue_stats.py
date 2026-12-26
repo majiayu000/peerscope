@@ -40,7 +40,9 @@ def main() -> int:
 
     now = dt.datetime.now(dt.timezone.utc)
     since = (now - dt.timedelta(days=a.days)).date().isoformat()
-    fields = "number,title,author,state,createdAt,closedAt,updatedAt,labels,reactionGroups,url,comments"
+    fields = "number,title,author,state,createdAt,closedAt,updatedAt,labels,reactionGroups,url"
+    if a.sample_comments:
+        fields += ",comments"
     issues = gh(["issue", "list", "-R", a.repo, "--state", "all", "--limit", str(a.limit),
                  "--search", f"created:>={since}", "--json", fields])
 
@@ -58,12 +60,12 @@ def main() -> int:
         opener = (i.get("author") or {}).get("login")
         if not opener:
             continue
-        replies = [stamp for c in i.get("comments") or []
+        first_reply = min((stamp for c in i.get("comments") or []
                    if (actor := (c.get("author") or {}).get("login"))
                    and actor.casefold() != opener.casefold()
-                   and (stamp := ts(c.get("createdAt"))) is not None]
-        if replies:
-            first_resp.append((min(replies) - ts(i["createdAt"])).total_seconds() / 3600)
+                   and (stamp := ts(c.get("createdAt"))) is not None), default=None)
+        if first_reply is not None:
+            first_resp.append((first_reply - ts(i["createdAt"])).total_seconds() / 3600)
 
     def reactions(i):
         return sum(g.get("users", {}).get("totalCount", 0) for g in i.get("reactionGroups") or [])
