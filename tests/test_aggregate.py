@@ -170,3 +170,35 @@ def test_invalid_utf8_names_the_input_without_replacing_summary(tmp_path, bad_fi
     assert result.stderr.strip() == f"{bad_file}: expected UTF-8 JSON"
     assert not result.stdout
     assert summary.read_text(encoding="utf-8") == "previous"
+
+
+@pytest.mark.parametrize("filename", ["blind-key.json", "grade-demo.json"])
+def test_directory_eval_input_reports_filename_without_replacing_summary(tmp_path, filename):
+    key = {"demo": {"with": "X", "without": "Y"}}
+    mark = {"grades": {"first": {"pass": True}}, "useful": 3}
+    inputs = {"blind-key.json": key, "grade-demo.json": {"X": mark, "Y": mark}}
+    for name, data in inputs.items():
+        path = tmp_path / name
+        if name == filename:
+            path.mkdir()
+        else:
+            path.write_text(json.dumps(data), encoding="utf-8")
+    summary = tmp_path / "summary.json"
+    summary.write_text("previous", encoding="utf-8")
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, text=True)
+    assert result.returncode == 1
+    assert result.stderr.strip() == f"{filename}: expected an evaluation file, got a directory"
+    assert not result.stdout
+    assert summary.read_text(encoding="utf-8") == "previous"
+
+
+def test_eval_run_path_that_is_a_file_reports_input_error(tmp_path):
+    path = tmp_path / "not-a-run"
+    path.write_text("previous", encoding="utf-8")
+    result = subprocess.run([sys.executable, str(SCRIPT), str(path)],
+                            capture_output=True, text=True)
+    assert result.returncode == 1
+    assert result.stderr.strip() == "blind-key.json: evaluation input parent is not a directory"
+    assert not result.stdout
+    assert path.read_text(encoding="utf-8") == "previous"
