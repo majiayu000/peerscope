@@ -324,7 +324,20 @@ def checked_report_data(rdir: pathlib.Path) -> dict:
 
 def read_report_data(rdir: pathlib.Path) -> dict:
     config = rdir / "report.json"
-    return json.loads(config.read_text(encoding="utf-8")) if config.exists() else {"samples": []}
+    if not config.exists():
+        return {"samples": []}
+
+    def unique_object(pairs):
+        # A renderer must not silently select the last of two report values.
+        # Detect duplicates even in nested sample, variant and ranking objects.
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise SystemExit(f"{config}: duplicate JSON key {key!r}")
+            obj[key] = value
+        return obj
+
+    return json.loads(config.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
 
 
 def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | None = None) -> pathlib.Path:
