@@ -170,3 +170,37 @@ def test_invalid_utf8_names_the_input_without_replacing_summary(tmp_path, bad_fi
     assert result.stderr.strip() == f"{bad_file}: expected UTF-8 JSON"
     assert not result.stdout
     assert summary.read_text(encoding="utf-8") == "previous"
+
+
+@pytest.mark.parametrize("labels", [
+    {"with": "X", "without": "Y", "A(with_skill)": "Y"},
+    {"with": "X", "without": "Y", "B(without_skill)": "X"},
+    {"with": "X", "without": "Y", "A(with_skill)": "Y", "B(without_skill)": "X"},
+    {"with": "X", "without": "Y", "A(with_skill)": None},
+])
+def test_conflicting_blind_aliases_cannot_replace_summary(tmp_path, labels):
+    x = {"grades": {"first": {"pass": False}}, "useful": 1}
+    y = {"grades": {"first": {"pass": True}}, "useful": 5}
+    summary = tmp_path / "summary.json"
+    summary.write_text("previous", encoding="utf-8")
+
+    result = run_eval(tmp_path, labels, x, y)
+
+    assert result.returncode != 0
+    assert "demo" in result.stderr and "conflicting blind labels" in result.stderr
+    assert "Traceback" not in result.stderr and not result.stdout
+    assert summary.read_text(encoding="utf-8") == "previous"
+
+
+@pytest.mark.parametrize("labels", [
+    {"with": "Y", "without": "X", "A(with_skill)": "Y", "B(without_skill)": "X"},
+    {"with": "Y", "B(without_skill)": "X"},
+    {"A(with_skill)": "Y", "without": "X"},
+])
+def test_consistent_and_mixed_aliases_preserve_scores(tmp_path, labels):
+    x = {"grades": {"first": {"pass": False}}, "useful": 1}
+    y = {"grades": {"first": {"pass": True}}, "useful": 5}
+    result = run_eval(tmp_path, labels, x, y)
+    assert result.returncode == 0, result.stderr
+    summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    assert summary["totals"] == {"with": [1, 1, 5, 1], "without": [0, 1, 1, 1]}
