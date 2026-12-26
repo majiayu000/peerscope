@@ -24,6 +24,7 @@ def test_windows_path_nonprose_and_relative_controls(tmp_path):
         "Drive-relative command C:notes.md.\n"
         r"Example command `type C:\notes.md`." "\n"
         "Read [documentation](https://example.test/C:/guide).\n"
+        "[Download](https://example.test/download/(docs)/D:/guide)\n"
         "```text\n"
         r"C:\work\notes.md" "\n"
         "```\n",
@@ -55,9 +56,13 @@ def test_bare_http_url_with_drive_like_component_remains_forwardable(tmp_path, u
     assert "本机路径" in result.stdout
 
 
-def test_chinese_prose_path_adjacent_to_url_punctuation(tmp_path):
+@pytest.mark.parametrize("line", [
+    "链接 https://example.test/doc；本地C:/work",
+    "|https://example.test/doc|C:/work|",
+])
+def test_path_after_url_boundary(tmp_path, line):
     report = tmp_path / "report.md"
-    report.write_text("链接 https://example.test/doc；本地C:/work\n", encoding="utf-8")
+    report.write_text(line + "\n", encoding="utf-8")
     result = subprocess.run([sys.executable, str(SCRIPT), str(report)],
                             capture_output=True, text=True, encoding="utf-8")
     assert result.returncode == 1
