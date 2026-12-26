@@ -43,3 +43,34 @@ def test_report_citations_keep_their_literal_destination(tmp_path):
     assert "</a></strong>" in page
     assert "<code>优势</code>" in page
     assert '<span class="v v-gap">缺口</span>' in page
+
+
+def test_report_citations_keep_balanced_parentheses(tmp_path):
+    urls = [
+        "https://en.wikipedia.org/wiki/Rust_(programming_language)",
+        "https://example.org/Topic_(outer_(inner))?format=one&lang=en",
+        "https://example.org/ordinary",
+    ]
+    (tmp_path / "00-README.md").write_text(
+        f"[Rust]({urls[0]}) and [Nested]({urls[1]}) then [Ordinary]({urls[2]})\n"
+        "[Broken](https://example.org/Topic_(unclosed)\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    page = (tmp_path / "report.html").read_text(encoding="utf-8")
+
+    class Links(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.hrefs = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "a":
+                self.hrefs.append(dict(attrs).get("href"))
+
+    links = Links()
+    links.feed(page)
+    assert links.hrefs == urls
+    assert "</a> and " in page and "</a> then " in page
+    assert "[Broken](https://example.org/Topic_(unclosed)" in page
