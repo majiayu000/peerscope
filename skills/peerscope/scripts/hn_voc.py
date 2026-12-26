@@ -7,7 +7,7 @@ Usage:
 
 Requests carry only a generic User-Agent; never put the user's identity in queries.
 """
-import html
+from html.parser import HTMLParser
 import json
 import pathlib
 import re
@@ -36,9 +36,39 @@ def get(url, attempts=3, base_delay=2.0):
             time.sleep(base_delay * (i + 1))
 
 
+class CommentText(HTMLParser):
+    """Extract visible comment text without leaking quoted HTML attributes."""
+
+    # HN markup uses paragraphs, line breaks and preformatted blocks.
+    # Inline links/emphasis and invisible comments do not add whitespace.
+    BREAK_TAGS = {"p", "br", "pre", "blockquote", "div", "li", "hr"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.BREAK_TAGS:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in self.BREAK_TAGS:
+            self.parts.append(" ")
+
+
+def comment_text(markup):
+    parser = CommentText()
+    parser.feed(markup)
+    parser.close()
+    return "".join(parser.parts).strip()
+
+
 def flatten(node, depth=0):
     for c in node.get("children") or []:
-        text = html.unescape(re.sub(r"<[^>]+>", " ", c.get("text") or "")).strip()
+        text = comment_text(c.get("text") or "")
         if text:
             yield c["id"], depth, c.get("author"), re.sub(r"\s+", " ", text)
         yield from flatten(c, depth + 1)

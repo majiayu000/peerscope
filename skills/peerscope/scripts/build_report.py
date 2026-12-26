@@ -22,7 +22,7 @@ report.json schema:
      "rank": {"我方": 1, "Topaz": 2}, "verdict": "…", "invalid": ["FlashVSR"]}
   ]
 }
-Media paths are relative to the round dir. --copy-media copies them into report_assets/ so the
+Sample IDs must be unique, nonblank strings. Media paths are relative to the round dir. --copy-media copies them into report_assets/ so the
 page works offline when moved. The page: one page for all samples; multi-tag filter; input pinned
 first; 2-up split slider at 100% pixels with draggable divider; N-up grid; synced play / seek /
 frame-step / zoom; in-page lightbox; blind mode (hidden names, seeded shuffle, GSB votes export);
@@ -36,6 +36,7 @@ import pathlib
 import re
 import shutil
 import sys
+from urllib.request import pathname2url
 
 MD_FILES = [("结论", "00-README.md"), ("竞品调研", "01-competitor-research.md"),
             ("追赶台账", "03-catchup-ledger.md"), ("增长", "04-growth.md"),
@@ -182,11 +183,14 @@ def copy_media(rdir: pathlib.Path, data: dict) -> None:
             item["src"] = str(dst.relative_to(rdir))
 
 
-def mark_missing(rdir: pathlib.Path, data: dict) -> None:
+def prepare_media_urls(rdir: pathlib.Path, data: dict) -> None:
     for s in data.get("samples", []):
         for item in [s.get("input")] + list(s.get("variants", [])):
             if item and item.get("src") and not re.match(r"^https?://", item["src"]):
                 item["missing"] = item.get("missing") or not (rdir / item["src"]).is_file()
+                if not item["missing"]:
+                    # A literal filename such as "take#2.mp4" is not a URL.
+                    item["src"] = pathname2url(item["src"])
 
 
 CSS = r"""
@@ -258,7 +262,7 @@ if(st.mode==='split'){st.a=Math.min(st.a,its.length-1);st.b=Math.min(st.b,its.le
 const opt=(k)=>`<select class="ctl" data-pick="${k}">${its.map((it,i)=>`<option value="${i}" ${st[k]===i?'selected':''}>${label(it,i)}</option>`).join('')}</select>`;
 view.innerHTML=meta+`<div class="bar">左 ${opt('a')} 右 ${opt('b')}<span class="help">拖动白线对比；100% 像素，滚动查看细节</span></div><div class="stage"><div class="split"><div class="layer base">${media(its[st.b])}</div><div class="layer top">${media(its[st.a])}</div><span class="lab" style="left:6px">${label(its[st.a],st.a)}</span><span class="lab rl">${label(its[st.b],st.b)}</span><div class="div"></div></div></div>`;
 view.querySelectorAll('[data-pick]').forEach(sel=>sel.onchange=()=>{st[sel.dataset.pick]=+sel.value;renderCompare();save()});setupSplit(view,s)}
-else{const n=its.length;const cols=n<=2?n:(n<=4?2:3);view.innerHTML=meta+`<div class="grid" style="grid-template-columns:repeat(${cols},1fr)">${its.map((it,i)=>`<div class="cell ${inv.has(it.name)?'bad':''}"><div class="box" style="--ar:${ar(s)}">${media(it,'g')}</div><div class="cap"><b>${label(it,i)}</b><span>${it.res||''}</span>${!it._input?vote(s,i):''}</div></div>`).join('')}</div>`;
+else{const n=its.length;const cols=n<=2?n:(n<=4?2:3);view.innerHTML=meta+`<div class="grid" style="grid-template-columns:repeat(${cols},1fr)">${its.map((it,i)=>`<div class="cell ${inv.has(it.name)?'bad':''}"><div class="box" style="--ar:${ar(s)}">${media(it,'g')}</div><div class="cap"><b>${label(it,i)}</b><span>${it.res||''}</span>${!it._input?vote(s,i,it,inv):''}</div></div>`).join('')}</div>`;
 view.querySelectorAll('.box img,.box video').forEach(m=>{m.style.transform=`scale(${Math.max(1,st.zoom)})`;m.onclick=()=>lightbox(m.getAttribute('src'));m.onmousemove=e=>{const r=m.getBoundingClientRect();view.querySelectorAll('.box').forEach(b=>{b.style.setProperty('--ox',((e.clientX-r.left)/r.width*100)+'%');b.style.setProperty('--oy',((e.clientY-r.top)/r.height*100)+'%')})}});
 view.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
   const i=Number(b.dataset.v);
@@ -269,8 +273,9 @@ syncVideos(view,s)}
 // Keep names and sample IDs as data, not as delimiter-separated fields.
 const VOTES=new Map();
 function voteKey(s,i){return JSON.stringify([s.id,i])}
-function vote(s,i){
+function vote(s,i,it,invalid){
   if(!st.blind)return'';
+  if(!it.src||it.missing||invalid.has(it.name))return '<span>不可评分</span>';
   const cur=VOTES.get(voteKey(s,i))?.vote;
   return`<span class="vote">${['好','同','差'].map(g=>`<button class="ctl ${cur===g?'on':''}" data-v="${i}" data-grade="${g}">${g}</button>`).join('')}</span>`
 }
@@ -300,9 +305,39 @@ tabs();renderCompare();
 """
 
 
+def checked_report_data(rdir: pathlib.Path) -> dict:
+    data = read_report_data(rdir)
+    config = rdir / "report.json"
+    if not isinstance(data, dict) or not isinstance(data.get("samples", []), list):
+        raise SystemExit(f"{config}: expected a report object with an optional samples array")
+    # Selection, share links and blind votes all address samples by their exact ID.
+    seen = {}
+    for index, sample in enumerate(data.get("samples", [])):
+        sid = sample.get("id") if isinstance(sample, dict) else None
+        if not isinstance(sid, str) or not sid.strip():
+            raise SystemExit(f"{config}: samples[{index}].id must be a nonblank string")
+        if sid in seen:
+            raise SystemExit(f"{config}: samples[{index}].id duplicates samples[{seen[sid]}].id: {sid!r}")
+        seen[sid] = index
+    return data
+
+
 def read_report_data(rdir: pathlib.Path) -> dict:
     config = rdir / "report.json"
-    return json.loads(config.read_text(encoding="utf-8-sig")) if config.exists() else {"samples": []}
+    if not config.exists():
+        return {"samples": []}
+
+    def unique_object(pairs):
+        # A renderer must not silently select the last of two report values.
+        # Detect duplicates even in nested sample, variant and ranking objects.
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise SystemExit(f"{config}: duplicate JSON key {key!r}")
+            obj[key] = value
+        return obj
+
+    return json.loads(config.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_object)
 
 
 def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | None = None) -> pathlib.Path:
@@ -317,10 +352,10 @@ def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | Non
             tabs.append((tid, name))
             bodies.append(f'<section class="tab" id="{tid}">{md_to_html(markdown)}</section>')
     if data is None:
-        data = read_report_data(rdir)
+        data = checked_report_data(rdir)
     if copy:
         copy_media(rdir, data)
-    mark_missing(rdir, data)
+    prepare_media_urls(rdir, data)
     if data.get("samples"):
         tabs.insert(0, ("cmp", "对比"))
         helps = "".join(f"<dt>{html.escape(k)}</dt><dd>{html.escape(v)}</dd>" for k, v in data.get("metrics_help", {}).items())
@@ -357,7 +392,7 @@ def main() -> int:
     ap.add_argument("--title")
     a = ap.parse_args()
     rdir = pathlib.Path(a.round_dir).expanduser().resolve()
-    data = read_report_data(rdir)
+    data = checked_report_data(rdir)
     # Record original source paths before the renderer rewrites copied media.
     missing = [i.get("src") for s in data.get("samples", []) for i in [s.get("input")] + s.get("variants", [])
                if i and i.get("src") and not re.match(r"^https?://", i["src"]) and not (rdir / i["src"]).is_file()]

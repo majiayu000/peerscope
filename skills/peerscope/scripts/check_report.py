@@ -129,11 +129,17 @@ def prose_lines(text: str):
 
 def check_file(path: pathlib.Path, root: pathlib.Path) -> int:
     n = 0
-    lines = list(prose_lines(path.read_text(encoding="utf-8-sig", errors="ignore")))
+    label = path.relative_to(root) if path != root else path.name
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        print(f"{label}: 不是有效的 UTF-8 Markdown；请重新导出为 UTF-8。", file=sys.stderr)
+        return 1
+    lines = list(prose_lines(text))
     has_legend = any(LEGEND.search(line) for _, line in lines)
     for i, line in lines:
         for h in scan_line(line, has_legend):
-            print(f"{path.relative_to(root) if path != root else path.name}:{i}\t{h}\t{line.strip()[:120]}")
+            print(f"{label}:{i}\t{h}\t{line.strip()[:120]}")
             n += 1
     return n
 
@@ -147,12 +153,15 @@ def main() -> int:
         p = pathlib.Path(arg).expanduser()
         if p.is_dir():
             for f in sorted(p.rglob("*.md")):
+                # The glob also matches directories such as notes.md.
+                if f.is_dir():
+                    continue
                 if not {"evidence", "reviews", "eval"} & set(f.relative_to(p).parts[:-1]):
                     total += check_file(f, p)
         else:
             total += check_file(p, p)
     if total:
-        print(f"\n{total} 处需要改：补链接、改写成读者能看懂的话，或把说法降级。", file=sys.stderr)
+        print(f"\n{total} 处需要改，请查看上方诊断。", file=sys.stderr)
         return 1
     print("没有发现问题。", file=sys.stderr)
     return 0

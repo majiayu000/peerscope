@@ -100,3 +100,42 @@ def test_search_distinguishes_unknown_comment_counts_from_zero(tmp_path, monkeyp
     assert [line.split()[2] for line in lines] == ["N/A", "N/A", "0", "12"]
     assert [line.split()[1] for line in lines] == ["1", "2", "3", "4"]
     assert all(f"https://news.ycombinator.com/item?id={i}" in line for i, line in enumerate(lines, 1))
+
+
+def test_thread_keeps_text_only_when_link_attributes_contain_angle_brackets(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    thread = {"title": "Synthetic", "children": [
+        {"id": 2, "author": "viewer", "text": 'Compare <a href="https://example.test/?q=a>b">the chart</a> &amp; baseline.'},
+        {"id": 3, "author": "viewer", "text": "Use <a href='https://example.test/?q=a>b'>this</a> &lt; 2."},
+        {"id": 4, "author": "viewer", "text": "Normal <b>bold</b> and &amp;lt;."},
+    ]}
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_kw: io.StringIO(json.dumps(thread)))
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "thread", str(tmp_path), "1"])
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(SCRIPT), run_name="__main__")
+    assert result.value.code == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1].endswith("viewer: Compare the chart & baseline.")
+    assert lines[2].endswith("viewer: Use this < 2.")
+    assert lines[3].endswith("viewer: Normal bold and &lt;.")
+    assert json.loads((tmp_path / "hn_1.json").read_text(encoding="utf-8")) == thread
+
+
+def test_thread_keeps_inline_quote_text_and_block_boundaries(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    markup = ("v<i>2</i>.1 fixes <a href='https://example.invalid'>C++</a>."
+              "<p>Use <code>pkg</code>/cli.<br/>Check co<!-- note -->st.</p>"
+              "<pre><code>a &amp; b</code></pre>Done.")
+    thread = {"title": "Synthetic", "children": [{"id": 2, "author": "fixture", "text": markup}]}
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_kw: io.StringIO(json.dumps(thread)))
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "thread", str(tmp_path), "1"])
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(SCRIPT), run_name="__main__")
+    assert result.value.code == 0
+    assert capsys.readouterr().out.splitlines()[1] == (
+        "https://news.ycombinator.com/item?id=2 d0 fixture: "
+        "v2.1 fixes C++. Use pkg/cli. Check cost. a & b Done."
+    )
+    assert json.loads((tmp_path / "hn_1.json").read_text(encoding="utf-8")) == thread
