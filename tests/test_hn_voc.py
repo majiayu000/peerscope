@@ -120,3 +120,22 @@ def test_thread_keeps_text_only_when_link_attributes_contain_angle_brackets(tmp_
     assert lines[2].endswith("viewer: Use this < 2.")
     assert lines[3].endswith("viewer: Normal bold and &lt;.")
     assert json.loads((tmp_path / "hn_1.json").read_text(encoding="utf-8")) == thread
+
+
+def test_thread_keeps_inline_quote_text_and_block_boundaries(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    markup = ("v<i>2</i>.1 fixes <a href='https://example.invalid'>C++</a>."
+              "<p>Use <code>pkg</code>/cli.<br/>Check co<!-- note -->st.</p>"
+              "<pre><code>a &amp; b</code></pre>Done.")
+    thread = {"title": "Synthetic", "children": [{"id": 2, "author": "fixture", "text": markup}]}
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_kw: io.StringIO(json.dumps(thread)))
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "thread", str(tmp_path), "1"])
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(SCRIPT), run_name="__main__")
+    assert result.value.code == 0
+    assert capsys.readouterr().out.splitlines()[1] == (
+        "https://news.ycombinator.com/item?id=2 d0 fixture: "
+        "v2.1 fixes C++. Use pkg/cli. Check cost. a & b Done."
+    )
+    assert json.loads((tmp_path / "hn_1.json").read_text(encoding="utf-8")) == thread
