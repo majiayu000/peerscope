@@ -138,6 +138,19 @@ def main() -> int:
     if tier not in ("quick", "standard", "deep"):
         print(f"{state_path}: invalid saved tier for {round_id}", file=sys.stderr)
         return 1
+    if a.stage != "G":
+        state["stage"] = int(a.stage)
+    tiers[round_id] = tier
+    if round_id not in state["rounds"]:
+        state["rounds"].append(round_id)
+    # JSON accepts escaped lone surrogates. Encode before creating any files
+    # so an unwritable key/value cannot leave a partial round or empty state.
+    try:
+        state_bytes = (json.dumps(state, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    except UnicodeEncodeError:
+        print(f"{state_path}: invalid Unicode (unpaired surrogate in workspace state)", file=sys.stderr)
+        return 1
+
     (root / "competitors").mkdir(parents=True, exist_ok=True)
     rdir = root / "rounds" / round_id
     for sub in ("eval", "evidence"):
@@ -161,12 +174,7 @@ def main() -> int:
         if not dst.exists():
             dst.write_text(f"# {product_name} — {name[3:-3]} — {round_id}\n", encoding="utf-8")
 
-    if a.stage != "G":
-        state["stage"] = int(a.stage)
-    tiers[round_id] = tier
-    if round_id not in state["rounds"]:
-        state["rounds"].append(round_id)
-    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    state_path.write_bytes(state_bytes)
 
     prev = [r for r in state["rounds"] if r != round_id]
     print(json.dumps({
