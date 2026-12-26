@@ -12,10 +12,10 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/peerscope/scripts/build_report.py"
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js to run the embedded viewer")
-@pytest.mark.parametrize("sample, variant", [("s1", "A | B"), ("s|2", "原版"), ("plain", "base")])
-def test_blind_vote_identity_and_replacement(tmp_path, sample, variant):
-    manifest = {"samples": [{"id": sample, "input": {}, "variants": [{"name": variant}]}]}
+pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js to run the embedded viewer")
+
+
+def vote_export(tmp_path, manifest, post):
     (tmp_path / "report.json").write_text(json.dumps(manifest))
     subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], check=True)
     page = (tmp_path / "report.html").read_text(encoding="utf-8")
@@ -42,6 +42,16 @@ const document = {
     addEventListener(){}, createElement: () => ({click(){}})
 };
 """
+    result = subprocess.run(["node", "-"], input=f"const raw={json.dumps(data)};\n" + pre + script + post,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)["votes"]
+
+
+@pytest.mark.parametrize("sample, variant", [("s1", "A | B"), ("s|2", "原版"), ("plain", "base")])
+def test_blind_vote_identity_and_replacement(tmp_path, sample, variant):
+    (tmp_path / "clip.png").write_bytes(b"synthetic")
+    manifest = {"samples": [{"id": sample, "input": {}, "variants": [{"name": variant, "src": "clip.png"}]}]}
     post = """
 const assert = require('node:assert/strict');
 buttons[0].onclick();
@@ -52,9 +62,33 @@ assert.match(view.innerHTML, /class="ctl on"[^>]*>差</);
 download.onclick();
 process.stdout.write(output);
 """
-    result = subprocess.run(["node", "-"], input=f"const raw={json.dumps(data)};\n" + pre + script + post,
-                            capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["votes"] == [
+    assert vote_export(tmp_path, manifest, post) == [
         {"sample": sample, "blind_label": "方案 A", "variant": variant, "vote": "差"}
+    ]
+
+
+def test_blind_votes_exclude_invalid_and_unavailable_outputs(tmp_path):
+    (tmp_path / "clip.png").write_bytes(b"synthetic")
+    manifest = {"samples": [{
+        "id": "trial", "input": {"src": "clip.png"}, "invalid": ["wrong-size"],
+        "variants": [
+            {"name": "available", "src": "clip.png"},
+            {"name": "wrong-size", "src": "clip.png"},
+            {"name": "absent-file", "src": "absent.png"},
+            {"name": "no-source"},
+            {"name": "marked-missing", "src": "clip.png", "missing": True},
+        ],
+    }]}
+    post = r"""
+const assert = require('node:assert/strict');
+assert.match(view.innerHTML, /规格不合格/);
+assert.match(view.innerHTML, /缺失：absent.png/);
+assert.equal(buttons.length, 3);
+buttons[0].onclick();
+download.onclick();
+process.stdout.write(output);
+"""
+    votes = vote_export(tmp_path, manifest, post)
+    assert [(row["sample"], row["variant"], row["vote"]) for row in votes] == [
+        ("trial", "available", "好")
     ]
