@@ -30,11 +30,13 @@ evals/                     skill 自身的测试用例与结果
 tests/                     脚本单测
 ```
 
-## 安装（软链到两个运行时）
+## 安装
 
 ```bash
 ./install.sh
 ```
+
+先初始化 Claude Code 或 Codex。脚本只在已有的 `~/.claude` 或 `~/.codex` 下安装，按需创建 `skills/` 并链接本仓库的 skill；不会创建另一套运行时的配置目录。
 
 ## Eval（`claude plugin eval`）
 
