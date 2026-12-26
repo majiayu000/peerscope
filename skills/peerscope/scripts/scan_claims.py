@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""List strong-claim lines in a round's deliverables, as hints for the independent reviewer.
+"""List strong-claim statements in a round's deliverables, as hints for the independent reviewer.
 
 Usage: scan_claims.py <round_dir>
 
 This is NOT a gate: it never fails and decides nothing. It only points the
 reviewer at sentences that claim superiority, popularity, completeness or causation,
-together with whatever evidence tag the line carries, so the reviewer can check
+together with the evidence tags in the same statement, so the reviewer can check
 whether the evidence really supports the wording. Negated statements ("不能说领先") and fenced code examples are skipped.
 """
 import pathlib
@@ -21,15 +21,13 @@ TAG = re.compile(r"\[[ED][0-5]\]")
 STATEMENT_BREAK = re.compile(r"(?<=[。！？；])|(?<=[.!?;])(?=\s)")
 
 
-def asserted_claim_end(text):
-    """Locate the first strong claim not qualified within its own statement."""
-    offset = 0
-    for statement in STATEMENT_BREAK.split(text):
-        match = STRONG.search(statement)
-        if match and not NEGATED.search(statement):
-            return offset + match.end()
-        offset += len(statement)
-    return None
+def asserted_claims(line):
+    """Yield each asserted statement and the end of its first strong wording."""
+    for statement in STATEMENT_BREAK.split(line):
+        text = statement.strip()
+        match = STRONG.search(text)
+        if match and not NEGATED.search(text):
+            yield text, match.end()
 
 
 def main() -> int:
@@ -43,10 +41,8 @@ def main() -> int:
         if "evidence" in rel.parts or "reviews" in rel.parts or not f.is_file():
             continue
         for i, line in prose_lines(f.read_text(encoding="utf-8", errors="ignore")):
-            text = line.strip()
-            end = asserted_claim_end(text)
-            if end is not None:
-                tags = ",".join(TAG.findall(line)) or "无标注"
+            for text, end in asserted_claims(line):
+                tags = ",".join(TAG.findall(text)) or "无标注"
                 start = max(0, end - 110) if end > 140 else 0
                 prefix = "…" if start else ""
                 preview = prefix + text[start:start + 140 - len(prefix)]
