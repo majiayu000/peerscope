@@ -204,3 +204,31 @@ def test_consistent_and_mixed_aliases_preserve_scores(tmp_path, labels):
     assert result.returncode == 0, result.stderr
     summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
     assert summary["totals"] == {"with": [1, 1, 5, 1], "without": [0, 1, 1, 1]}
+
+
+@pytest.mark.parametrize("case,grader,expected_case,expected_grader", [
+    ("a|b", "p|q", r"a\|b", r"p\|q"),
+    ("demo", "one\r\ntwo\nthree\rfour", "demo", "one two three four"),
+    ("demo", "a\\|b\\\\|c", "demo", r"a\\\|b\\\\\|c"),
+    ("普通", "résumé", "普通", "résumé"),
+])
+def test_eval_markdown_keeps_identifiers_in_their_cells(tmp_path, case, grader,
+                                                       expected_case, expected_grader):
+    labels = {case: {"with": "X", "without": "Y"}}
+    x = {"grades": {grader: {"pass": False}}, "useful": 3}
+    y = {"grades": {grader: {"pass": True}}, "useful": 4}
+    (tmp_path / "blind-key.json").write_text(json.dumps(labels), encoding="utf-8")
+    (tmp_path / f"grade-{case}.json").write_text(json.dumps({"X": x, "Y": y}),
+                                               encoding="utf-8")
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    table = [line for line in result.stdout.splitlines() if line.startswith("|")]
+    assert table[2:] == [
+        f"| {expected_case} | with | 0/1 | 3 | {expected_grader} |",
+        f"| {expected_case} | without | 1/1 | 4 | — |",
+    ]
+    summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    assert summary["rows"][0] == [case, "with", "0/1", 3, grader]
+    assert summary["rows"][1] == [case, "without", "1/1", 4, "—"]
+    assert summary["totals"] == {"with": [0, 1, 3, 1], "without": [1, 1, 4, 1]}

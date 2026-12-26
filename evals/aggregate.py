@@ -6,7 +6,13 @@ Usage: aggregate.py <run_dir>
 grade-<case>.json (judge output: {"X": {"grades": {id: {"pass": bool}}, "useful": n}, "Y": ...}).
 Prints a markdown table and writes summary.json. Counts come from the files, never by hand.
 """
-import json, pathlib, sys
+import json, pathlib, re, sys
+
+def table_cell(value):
+    """Keep display identifiers inside one Markdown cell without altering JSON."""
+    value = str(value).replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    return re.sub(r"(\\*)\|", lambda match: match[1] * 2 + r"\|", value)
+
 
 def checked_pair(case, labels, grades):
     """Validate a complete paired comparison before computing either score."""
@@ -74,7 +80,7 @@ def main(run):
             rows.append((case, arm, f"{len(passed)}/{len(passed)+len(failed)}", r["useful"], ", ".join(failed) or "—"))
     print("| case | arm | pass | useful | failed |\n|---|---|---|---|---|")
     for r in rows:
-        print("| " + " | ".join(map(str, r)) + " |")
+        print("| " + " | ".join(map(table_cell, r)) + " |")
     for arm, (p, n, u, k) in tot.items():
         print(f"\n{arm}: {p}/{n} ({p/n:.0%}), useful avg {u/k:.1f}")
     (run / "summary.json").write_text(json.dumps({"rows": rows, "totals": tot}, ensure_ascii=False, indent=1), encoding="utf-8")
