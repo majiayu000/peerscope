@@ -253,12 +253,26 @@ def previous_snapshot(path: pathlib.Path, kind: str, name: str) -> list:
     previous = []
     if path.exists():
         with path.open(encoding="utf-8") as history:
-            for line in history:
+            for number, line in enumerate(history, 1):
                 if not line.strip():
                     continue
-                r = json.loads(line)
-                if (r["kind"], r["name"]) != (kind, name):
-                    continue
+                try:
+                    r = json.loads(line)
+                    if not isinstance(r, dict) or not all(
+                        isinstance(r.get(key), str) for key in ("kind", "name")
+                    ):
+                        raise ValueError("missing target identity")
+                    if (r["kind"], r["name"]) != (kind, name):
+                        continue
+                    if not all(isinstance(r.get(key), str) for key in (
+                        "metric", "window", "fetched_at"
+                    )) or "value" not in r:
+                        raise ValueError("missing or invalid measurement fields")
+                    stamp = dt.datetime.fromisoformat(r["fetched_at"])
+                    if stamp.utcoffset() is None:
+                        raise ValueError("timestamp must include a timezone")
+                except ValueError as exc:
+                    raise ValueError(f"invalid snapshot record at line {number}: {exc}") from exc
                 if previous and r["fetched_at"] != previous[-1]["fetched_at"]:
                     previous.clear()
                 previous.append(r)
@@ -307,18 +321,25 @@ def main() -> int:
             r["fetched_at"] = stamp
         if a.snapshot and rows and rows[0]["metric"] != "error":
             d = pathlib.Path(a.snapshot)
-            d.mkdir(parents=True, exist_ok=True)
             f = d / f"{kind}_{name.replace('/', '__').replace('@', '_at_')}.jsonl"
-            prev = previous_snapshot(f, kind, name)
-            with f.open("a+b") as fh:
-                # A complete final JSON record need not have a trailing newline.
-                if fh.seek(0, 2):
-                    fh.seek(-1, 2)
-                    if fh.read(1) != b"\n":
-                        fh.write(b"\n")
-                for r in rows:
-                    fh.write((json.dumps(r, ensure_ascii=False) + "\n").encode("utf-8"))
-            rows += snapshot_deltas(prev, rows)
+            try:
+                d.mkdir(parents=True, exist_ok=True)
+                prev = previous_snapshot(f, kind, name)
+                # Validate the comparison before touching the existing history.
+                derived = snapshot_deltas(prev, rows)
+                with f.open("a+b") as fh:
+                    # A complete final JSON record need not have a trailing newline.
+                    if fh.seek(0, 2):
+                        fh.seek(-1, 2)
+                        if fh.read(1) != b"\n":
+                            fh.write(b"\n")
+                    for r in rows:
+                        fh.write((json.dumps(r, ensure_ascii=False) + "\n").encode("utf-8"))
+                rows += derived
+            except (OSError, ValueError, OverflowError) as exc:
+                # Never discard a damaged history or suppress independent targets.
+                rows = [row(kind, name, "error", f"{f}: {exc}", "-", "")]
+                failed += 1
         for r in rows:
             print(json.dumps(r, ensure_ascii=False))
     return 1 if failed == len(a.targets) else 0
