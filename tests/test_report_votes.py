@@ -82,7 +82,7 @@ def test_blind_votes_exclude_invalid_and_unavailable_outputs(tmp_path):
     post = r"""
 const assert = require('node:assert/strict');
 assert.match(view.innerHTML, /规格不合格/);
-assert.match(view.innerHTML, /缺失：absent.png/);
+assert.match(view.innerHTML, /缺失媒体/);
 assert.equal(buttons.length, 3);
 buttons[0].onclick();
 download.onclick();
@@ -92,3 +92,35 @@ process.stdout.write(output);
     assert [(row["sample"], row["variant"], row["vote"]) for row in votes] == [
         ("trial", "available", "好")
     ]
+
+
+def test_blind_missing_paths_stay_hidden_until_unblinding(tmp_path):
+    (tmp_path / "ModelSouth").mkdir()
+    (tmp_path / "ModelSouth" / "output.png").write_bytes(b"synthetic")
+    manifest = {"samples": [{
+        "id": "s1", "input": {},
+        "variants": [{"name": "Model North", "src": "ModelNorth/result.png"},
+                     {"name": "Model South", "src": "ModelSouth/output.png", "missing": True}],
+    }]}
+    post = r"""
+const assert = require('node:assert/strict');
+const sources = S[0].variants.map(it => it.src);
+for(const mode of ['grid', 'split']){
+    // The split view reads element dimensions only for available media.
+    view.querySelector = () => ({querySelector: () => null});
+    st.mode = mode;
+    st.a = 1; st.b = 2;
+    for(const blind of [1, 0, 1]){
+        st.blind = blind; renderCompare();
+        const placeholders = [...view.innerHTML.matchAll(/<div class="miss">([^<]*)<\/div>/g)].map(m => m[1]);
+        assert.ok(placeholders.length >= 2);
+        for(const src of sources){
+            assert.equal(view.innerHTML.includes(src), !blind, mode + ': ' + src);
+        }
+        if(blind)assert.ok(placeholders.every(text => text === '缺失媒体'));
+    }
+}
+download.onclick();
+process.stdout.write(output);
+"""
+    assert vote_export(tmp_path, manifest, post) == []
