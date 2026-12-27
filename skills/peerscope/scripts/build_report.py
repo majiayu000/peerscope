@@ -32,6 +32,7 @@ import argparse
 import filecmp
 import html
 import json
+import math
 import pathlib
 import re
 import shutil
@@ -357,7 +358,16 @@ def read_report_data(rdir: pathlib.Path) -> dict:
             obj[key] = value
         return obj
 
-    return json.loads(config.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_object)
+    def finite_float(token):
+        # The viewer reads this payload with JSON.parse. Python's decoder also
+        # accepts NaN/Infinity, and a large exponent can overflow to infinity.
+        value = float(token)
+        if not math.isfinite(value):
+            raise SystemExit(f"{config}: report numbers must be finite (got {token})")
+        return value
+
+    return json.loads(config.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_object,
+                      parse_float=finite_float, parse_constant=finite_float)
 
 
 def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | None = None) -> pathlib.Path:
