@@ -108,13 +108,27 @@ def scan_line(line: str, has_legend: bool = True) -> list[str]:
 
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
+LINE_BREAK = re.compile(r"\r\n|[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
+
+
+def split_lines(text: str):
+    """Yield str.splitlines() boundaries without building the list."""
+    start = 0
+    while start < len(text):
+        # Slice near 64 Ki characters on a complete line boundary, keeping
+        # the fast native splitter and at most one chunk of line objects.
+        stop = min(start + 65536, len(text))
+        match = LINE_BREAK.search(text, stop)
+        end = match.end() if match else len(text)
+        yield from text[start:end].splitlines()
+        start = end
 
 
 def prose_lines(text: str):
     """Yield original prose lines, skipping fences within their quote container."""
     fence = None
     fence_depth = 0
-    for i, line in enumerate(text.splitlines(), 1):
+    for i, line in enumerate(split_lines(text), 1):
         pos = depth = 0
         while (quote := QUOTE_MARKER.match(line, pos)):
             pos = quote.end()
@@ -143,9 +157,12 @@ def check_file(path: pathlib.Path, root: pathlib.Path) -> int:
     except UnicodeDecodeError:
         print(f"{label}: 不是有效的 UTF-8 Markdown；请重新导出为 UTF-8。", file=sys.stderr)
         return 1
-    lines = list(prose_lines(text))
-    has_legend = any(LEGEND.search(line) for _, line in lines)
-    for i, line in lines:
+    # A legend can appear after codes, so make a cheap first pass. Reuse the
+    # same decoded text for diagnostics, without retaining all prose tuples.
+    has_legend = bool(LEGEND.search(text)) and any(
+        LEGEND.search(line) for _, line in prose_lines(text)
+    )
+    for i, line in prose_lines(text):
         for h in scan_line(line, has_legend):
             print(f"{label}:{i}\t{h}\t{line.strip()[:120]}")
             n += 1
