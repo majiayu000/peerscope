@@ -241,6 +241,7 @@ code,pre{font-family:ui-monospace,Menlo,monospace;font-size:13px}pre{background:
 .stage{position:relative;border:1px solid var(--line);border-radius:8px;background:#000;overflow:auto;height:68vh}
 .split{position:relative;transform-origin:0 0}.split .layer{position:absolute;inset:0;background:#000}.split .layer.top{z-index:2}
 .split img,.split video{display:block;max-width:none}.div{position:absolute;top:0;bottom:0;width:2px;background:#fff;z-index:3;cursor:ew-resize;box-shadow:0 0 0 1px #0006}
+.div:focus-visible::after{outline:3px solid var(--acc);outline-offset:2px}
 .div::after{content:"";position:absolute;top:50%;left:-9px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0006}
 .lab{position:absolute;top:6px;z-index:4;background:#000a;color:#fff;font-size:12px;padding:2px 7px;border-radius:4px}
 .grid{display:grid;gap:8px}.cell{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}.cell .box{background:#000;overflow:hidden;position:relative;aspect-ratio:var(--ar,16/9)}
@@ -286,7 +287,7 @@ const its=items(s);const inv=new Set(s.invalid||[]);
 const meta=`<div class="meta"><span><b>${s.title||s.id}</b></span>${its.map((it,i)=>`<span>${label(it,i)}：<b>${it.res||'?'}</b>${inv.has(it.name)?' · <b style="color:var(--gap)">规格不合格</b>':''}</span>`).join('')}${s.verdict&&!st.blind?`<span>结论：<b>${s.verdict}</b></span>`:''}</div>`;
 if(st.mode==='split'){st.a=Math.min(st.a,its.length-1);st.b=Math.min(st.b,its.length-1);
 const opt=(k)=>`<select class="ctl" data-pick="${k}">${its.map((it,i)=>`<option value="${i}" ${st[k]===i?'selected':''}>${label(it,i)}</option>`).join('')}</select>`;
-view.innerHTML=meta+`<div class="bar">左 ${opt('a')} 右 ${opt('b')}<span class="help">拖动白线对比；100% 像素，滚动查看细节</span></div><div class="stage"><div class="split"><div class="layer base">${media(its[st.b])}</div><div class="layer top">${media(its[st.a])}</div><span class="lab" style="left:6px">${label(its[st.a],st.a)}</span><span class="lab rl">${label(its[st.b],st.b)}</span><div class="div"></div></div></div>`;
+view.innerHTML=meta+`<div class="bar">左 ${opt('a')} 右 ${opt('b')}<span class="help">拖动白线或用左右方向键对比；100% 像素，滚动查看细节</span></div><div class="stage"><div class="split"><div class="layer base">${media(its[st.b])}</div><div class="layer top">${media(its[st.a])}</div><span class="lab" style="left:6px">${label(its[st.a],st.a)}</span><span class="lab rl">${label(its[st.b],st.b)}</span><div class="div" role="slider" tabindex="0" aria-label="左右拖动对比分界线" aria-valuemin="0" aria-valuemax="100"></div></div></div>`;
 view.querySelectorAll('[data-pick]').forEach(sel=>sel.onchange=()=>{st[sel.dataset.pick]=+sel.value;renderCompare();save()});setupSplit(view,s)}
 else{const n=its.length;const cols=n<=2?n:(n<=4?2:3);view.innerHTML=meta+`<div class="grid" style="grid-template-columns:repeat(${cols},1fr)">${its.map((it,i)=>`<div class="cell ${inv.has(it.name)?'bad':''}"><div class="box" style="--ar:${ar(s)}">${media(it,'g')}</div><div class="cap"><b>${label(it,i)}</b><span>${it.res||''}</span>${!it._input?vote(s,i,it,inv):''}</div></div>`).join('')}</div>`;
 view.querySelectorAll('.box img,.box video').forEach(m=>{m.style.transform=`scale(${Math.max(1,st.zoom)})`;m.onclick=()=>lightbox(m.getAttribute('src'));m.onmousemove=e=>{const r=m.getBoundingClientRect();view.querySelectorAll('.box').forEach(b=>{b.style.setProperty('--ox',((e.clientX-r.left)/r.width*100)+'%');b.style.setProperty('--oy',((e.clientY-r.top)/r.height*100)+'%')})}});
@@ -314,9 +315,24 @@ for(const m of mediaNodes){w=Math.max(w,m.naturalWidth||m.videoWidth||0);h=Math.
 if(!w||!h)return;
 wrap.style.width=w+'px';wrap.style.height=h+'px';wrap.style.transform=`scale(${st.zoom})`;apply()}
 function apply(){const w=wrap.offsetWidth;top.style.clipPath=`inset(0 ${100-st.split}% 0 0)`;div.style.left=(w*st.split/100)+'px';rl.style.left=(w*st.split/100+8)+'px'}
+function setSplit(value){st.split=Number.isFinite(value)?Math.max(0,Math.min(100,value)):50;
+div.ariaValueNow=String(Math.round(st.split))}
+setSplit(st.split);
 view.querySelectorAll('.split img').forEach(i=>i.complete?size():i.onload=size);view.querySelectorAll('.split video').forEach(v=>v.onloadedmetadata=size);size();
+div.onkeydown=e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
+  let next;
+  switch(e.key){
+    case 'ArrowLeft':case 'ArrowDown':next=st.split-2;break;
+    case 'ArrowRight':case 'ArrowUp':next=st.split+2;break;
+    case 'Home':next=0;break;
+    case 'End':next=100;break;
+    default:return;
+  }
+  e.preventDefault();setSplit(next);apply();save();
+};
 let drag=false;div.onpointerdown=e=>{drag=true;div.setPointerCapture(e.pointerId)};div.onpointerup=()=>{drag=false;save()};
-div.onpointermove=e=>{if(!drag)return;const r=wrap.getBoundingClientRect();st.split=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));apply()}}
+div.onpointermove=e=>{if(!drag)return;const r=wrap.getBoundingClientRect();if(r.width){setSplit((e.clientX-r.left)/r.width*100);apply()}}}
 function syncVideos(view,s){const vids=[...view.querySelectorAll('video')];const ctl=document.getElementById('vctl');ctl.style.display=vids.length?'flex':'none';if(!vids.length)return;const m=vids[0];const fps=s.fps||30;
 const showTime=()=>{ctl.querySelector('.t').textContent=m.currentTime.toFixed(2)+'s'};showTime();
 vids.forEach(v=>{v.loop=true});m.ontimeupdate=()=>{if(!view.contains(m))return;vids.slice(1).forEach(v=>{if(Math.abs(v.currentTime-m.currentTime)>0.05)v.currentTime=m.currentTime});showTime()};
