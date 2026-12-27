@@ -119,6 +119,26 @@ def test_benchmark_rejects_invalid_group_labels(tmp_path, field, value):
     assert "Traceback" not in out.stderr
 
 
+@pytest.mark.parametrize("load", [None, True, [], {}, "  ", float("nan"), float("inf")])
+def test_invalid_load_cannot_match_a_named_baseline(tmp_path, load):
+    # The old string conversion compared a missing load to the literal label "None".
+    baseline = {"product": "base", "scenario": "batch", "load": str(load).strip() or "normal",
+                "concurrency": 1, "samples_ms": [2]}
+    (tmp_path / "base.json").write_text(json.dumps(baseline), encoding="utf-8")
+    out = call_summary(tmp_path, load=load, product="peer", samples_ms=[20])
+    assert out.returncode == 1
+    assert not out.stdout
+    assert "round.json: load must be a nonblank string or a finite number" in out.stderr
+    assert "Traceback" not in out.stderr
+
+
+@pytest.mark.parametrize("load", ["None", "1KB", 0, 1.5])
+def test_valid_load_labels_and_numbers_remain_usable(tmp_path, load):
+    out = call_summary(tmp_path, load=load)
+    assert out.returncode == 0, out.stderr
+    assert f"| batch | {load} | 1 | baseline |" in out.stdout
+
+
 def test_multiline_labels_stay_in_one_benchmark_row(tmp_path):
     out = call_summary(tmp_path, scenario="batch\r\njob", load="normal\rload",
                        product="base\nline", version="build\none")
