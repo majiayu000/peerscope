@@ -110,6 +110,13 @@ def main() -> int:
         except UnicodeDecodeError:
             print(f"{f}: expected UTF-8 JSON", file=sys.stderr)
             return 1
+        except OSError as exc:
+            print(f"{f}: cannot read benchmark JSON: {exc.strerror or exc}", file=sys.stderr)
+            return 1
+        except (ValueError, RecursionError) as exc:
+            # JSON decoding may also hit Python's integer digit or nesting limit.
+            print(f"{f}: invalid JSON: {exc}", file=sys.stderr)
+            return 1
         if not isinstance(d, dict):
             print(f"{f}: expected a JSON object", file=sys.stderr)
             return 1
