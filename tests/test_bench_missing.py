@@ -2,6 +2,7 @@ import json
 import pathlib
 import subprocess
 import sys
+from unittest import SkipTest
 
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "skills/peerscope/scripts/bench_summary.py"
@@ -104,3 +105,32 @@ def test_benchmark_labels_keep_pipes_inside_markdown_cells(tmp_path):
     assert header.endswith(r"| p50 vs base \| lite |")
     assert data.startswith(r"| batch \| interactive | small \| medium | 1 | base \| lite | preview\\\|beta |")
     assert data.endswith("| 1.00x |")
+
+
+def test_unreadable_subtree_cannot_publish_a_partial_benchmark(tmp_path):
+    row = {"product": "base", "scenario": "batch", "load": "1KB",
+           "concurrency": 1, "samples_ms": [10]}
+    (tmp_path / "base.json").write_text(json.dumps(row), encoding="utf-8")
+    nested = tmp_path / "second-run"
+    nested.mkdir()
+    (nested / "peer.json").write_text(json.dumps(row | {"product": "peer"}), encoding="utf-8")
+    command = [sys.executable, str(SCRIPT), str(tmp_path)]
+    complete = subprocess.run(command, capture_output=True, text=True, check=True)
+    assert "| base |" in complete.stdout and "| peer |" in complete.stdout
+
+    mode = nested.stat().st_mode
+    try:
+        nested.chmod(0)
+        try:
+            list(nested.iterdir())
+        except PermissionError:
+            pass
+        else:
+            raise SkipTest("directory remains readable with these filesystem permissions")
+        result = subprocess.run(command, capture_output=True, text=True)
+    finally:
+        nested.chmod(mode)
+    assert result.returncode == 1
+    assert not result.stdout
+    assert f"{nested}: cannot scan benchmark directory:" in result.stderr
+    assert "Traceback" not in result.stderr
