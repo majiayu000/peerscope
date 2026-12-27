@@ -30,3 +30,46 @@ def test_sorts_pooled_samples_without_copying_group_lists(tmp_path, monkeypatch,
     assert "| 4 | 6.00 | 9.40 | 9.88 |" in lines[3]
     assert lines[3].endswith("| 2.00x |")
     assert pooled_sorts == []
+
+
+def test_reuses_decoded_round_samples_and_preserves_empty_rounds(tmp_path, monkeypatch, capsys):
+    spec = importlib.util.spec_from_file_location("bench_summary", SCRIPT)
+    bench = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bench)
+    for r, values in enumerate(([], [5, 1, 3], [], [8, 4], [6, 2])):
+        row = {"product": "base", "scenario": "batch", "load": "normal",
+               "concurrency": 1, "round": r, "samples_ms": values, "errors": 1}
+        (tmp_path / f"{r}.json").write_text(json.dumps(row))
+    decoded = []
+    measured = []
+    original_loads = bench.json.loads
+    original_pct = bench._pct_sorted
+
+    def capture_load(*args, **kwargs):
+        result = original_loads(*args, **kwargs)
+        decoded.append(result["samples_ms"])
+        return result
+
+    def capture_pct(values, q):
+        measured.append((values, q, tuple(values)))
+        return original_pct(values, q)
+
+    monkeypatch.setattr(bench.json, "loads", capture_load)
+    monkeypatch.setattr(bench, "_pct_sorted", capture_pct)
+    monkeypatch.setattr("sys.argv", [str(SCRIPT), str(tmp_path)])
+    assert bench.main() == 0
+    text = capsys.readouterr().out
+    assert "| 7 | 4.00 | 7.40 | 7.88 |" in text
+    assert "| 41.7 |" in text
+    # Each round median receives its decoded list (no scratch sorted copy).
+    for sample, (used, quantile, ordered) in zip(
+        (values for values in decoded if values), measured[:3]
+    ):
+        assert quantile == 0.5
+        assert used is sample
+        assert ordered == tuple(sorted(ordered))
+    # The same first nonempty list becomes the pooled list. Empty parsed
+    # rounds never replace its identity or contribute a p50 observation.
+    assert measured[3][0] is decoded[1]
+    assert all(row[0] is decoded[1] for row in measured[3:])
+    assert measured[3][2] == (1, 2, 3, 4, 5, 6, 8)

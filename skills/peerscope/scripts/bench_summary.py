@@ -176,9 +176,15 @@ def main() -> int:
             if not valid_measurement(sample):
                 print(f"{f}: samples_ms[{i}] must be a finite nonnegative number", file=sys.stderr)
                 return 1
-        g["samples"] += s
         if s:
-            g["round_p50"].append(pct(s, 0.5))
+            # The parsed samples belong to this run. Sort in place for the
+            # round median, then reuse the first nonempty list as the pool.
+            s.sort()
+            g["round_p50"].append(_pct_sorted(s, 0.5))
+            if g["samples"]:
+                g["samples"].extend(s)
+            else:
+                g["samples"] = s
         errors = d.get("errors", 0)
         try:
             count = int(errors)
