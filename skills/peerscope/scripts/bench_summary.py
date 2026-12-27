@@ -4,6 +4,7 @@
 Usage: bench_summary.py <eval/perf/raw dir> [--baseline <product>]
 
 Each raw JSON: {product, version, scenario, load, concurrency, round, samples_ms:[...], errors, rss_mb?, cpu_pct?}
+Load must be a nonblank label or a finite number.
 Groups by (scenario, load, concurrency, product); pools samples across rounds;
 reports p50/p95/p99, round-to-round CV of p50, error rate, max RSS, and ratio vs baseline p50.
 A dash denotes an unavailable measure; measured zero values remain numeric.
@@ -109,7 +110,13 @@ def main() -> int:
             if not isinstance(label, str) or not label.strip():
                 print(f"{f}: {field} must be a nonblank string", file=sys.stderr)
                 return 1
-        key = (d["scenario"], str(d["load"]), concurrency, d["product"])
+        load = d["load"]
+        if not (isinstance(load, str) and load.strip()
+                or type(load) is int
+                or type(load) is float and math.isfinite(load)):
+            print(f"{f}: load must be a nonblank string or a finite number", file=sys.stderr)
+            return 1
+        key = (d["scenario"], str(load), concurrency, d["product"])
         if "round" in d:
             # One raw record represents a run; a copied file is not a repeat.
             # Legacy files without an ID cannot be checked for this ambiguity.
