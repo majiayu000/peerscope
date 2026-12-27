@@ -174,3 +174,33 @@ def test_benchmark_preserves_distinct_keys_in_separate_objects(tmp_path):
     out = call_summary(tmp_path, errors=1, metadata=[{"name": "a"}, {"name": "b"}])
     assert out.returncode == 0, out.stderr
     assert "| 33.3 |" in out.stdout
+
+
+@pytest.mark.parametrize("kind", ["missing-link", "nested-json", "oversized-integer"])
+def test_benchmark_reports_raw_loading_failure_without_partial_table(tmp_path, kind):
+    assert call_summary(tmp_path).returncode == 0
+    bad = tmp_path / "zz_bad.json"
+    if kind == "missing-link":
+        try:
+            bad.symlink_to(tmp_path / "missing.json")
+        except (OSError, NotImplementedError):
+            pytest.skip("symlinks unavailable")
+    elif kind == "nested-json":
+        bad.write_text("[" * 2000 + "0" + "]" * 2000, encoding="utf-8")
+    else:
+        if not hasattr(sys, "set_int_max_str_digits"):
+            pytest.skip("interpreter has no integer conversion limit")
+        bad.write_text('{"load":' + "1" * 5000 + "}", encoding="utf-8")
+    out = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                         capture_output=True, text=True)
+    assert out.returncode == 1
+    assert not out.stdout
+    assert "zz_bad.json:" in out.stderr
+    assert "Traceback" not in out.stderr
+    if kind == "missing-link":
+        assert "cannot read benchmark JSON" in out.stderr
+    elif kind == "nested-json":
+        # Newer JSON decoders may parse this depth and reject the array root.
+        assert "invalid JSON" in out.stderr or "expected a JSON object" in out.stderr
+    else:
+        assert "invalid JSON" in out.stderr
