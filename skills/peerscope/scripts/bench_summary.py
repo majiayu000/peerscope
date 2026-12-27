@@ -4,7 +4,8 @@
 Usage: bench_summary.py <eval/perf/raw dir> [--baseline <product>]
 
 Each raw JSON: {product, version, scenario, load, concurrency, round, samples_ms:[...], errors, rss_mb?, cpu_pct?}
-Load must be a nonblank label or a finite number.
+Load must be a nonblank label or a finite number. String labels are matched literally;
+numbers are compared by their decimal value, independently of their JSON spelling.
 Groups by (scenario, load, concurrency, product); pools samples across rounds;
 reports p50/p95/p99, round-to-round CV of p50, error rate, max RSS, and ratio vs baseline p50.
 A dash denotes an unavailable measure; measured zero values remain numeric.
@@ -17,6 +18,7 @@ import re
 import statistics
 import sys
 from collections import defaultdict
+from decimal import Decimal, InvalidOperation
 
 
 def pct(xs, q):
@@ -51,6 +53,24 @@ class DuplicateKeyError(ValueError):
     pass
 
 
+_LITERAL_LOAD = re.compile(r'"load"\s*:\s*(-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)')
+
+
+def numeric_load(source, value):
+    """Read only the load as an exact decimal; samples keep their usual float path."""
+    if isinstance(value, int):
+        return Decimal(value)
+    # This is already validated JSON with a numeric top-level load. A single
+    # literal key is unambiguous unless the spelling of l/o/a/d was escaped.
+    if source.count('"load"') == 1 and "\\u006" not in source:
+        match = _LITERAL_LOAD.search(source)
+        if match:
+            return Decimal(match[1])
+    # The key can be escaped or occur inside a nested object. Let the JSON
+    # parser resolve those cases instead of taking the wrong numeric token.
+    return json.loads(source, parse_float=Decimal)["load"]
+
+
 def unique_object(pairs):
     """Reject ambiguous raw measurements instead of retaining the last value."""
     obj = {}
@@ -79,7 +99,8 @@ def main() -> int:
         if f.is_dir():
             continue
         try:
-            d = json.loads(f.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+            source = f.read_text(encoding="utf-8")
+            d = json.loads(source, object_pairs_hook=unique_object)
         except json.JSONDecodeError as exc:
             print(f"{f}: {exc.msg} (line {exc.lineno}, column {exc.colno})", file=sys.stderr)
             return 1
@@ -113,10 +134,25 @@ def main() -> int:
         load = d["load"]
         if not (isinstance(load, str) and load.strip()
                 or type(load) is int
-                or type(load) is float and math.isfinite(load)):
+                or isinstance(load, float) and math.isfinite(load)):
             print(f"{f}: load must be a nonblank string or a finite number", file=sys.stderr)
             return 1
-        key = (d["scenario"], str(load), concurrency, d["product"])
+        # Benchmark writers can serialize the same quantity as 64 or 64.0.
+        # Keep opaque labels in their own namespace, even when they look numeric.
+        label = str(load)
+        if isinstance(load, str):
+            load_key = (False, load)
+        else:
+            try:
+                exact = numeric_load(source, load)
+            except InvalidOperation:
+                print(f"{f}: load must have a representable decimal value", file=sys.stderr)
+                return 1
+            load_key = (True, exact)
+            if exact != Decimal(label):
+                label = str(exact)
+        del source
+        key = (d["scenario"], load_key, concurrency, d["product"])
         if "round" in d:
             # One raw record represents a run; a copied file is not a repeat.
             # Legacy files without an ID cannot be checked for this ambiguity.
@@ -131,6 +167,7 @@ def main() -> int:
                 return 1
             round_sources[identity] = f
         g = groups[key]
+        g.setdefault("load_label", label)
         s = d.get("samples_ms", [])
         if not isinstance(s, list):
             print(f"{f}: samples_ms must be a list of finite nonnegative numbers", file=sys.stderr)
@@ -191,8 +228,9 @@ def main() -> int:
         g["samples"].sort()
         medians[key] = _pct_sorted(g["samples"], 0.5) if g["samples"] else None
     for key in sorted(groups):
-        sc, load, conc, prod = key
+        sc, load_key, conc, prod = key
         g = groups[key]
+        load = g["load_label"]
         n = len(g["samples"])
         p50 = medians[key]
         latencies = (f"{p50:.2f} | {_pct_sorted(g['samples'], 0.95):.2f} | {_pct_sorted(g['samples'], 0.99):.2f}"
@@ -205,7 +243,7 @@ def main() -> int:
             cv_text += " ⚠不稳定"
         attempts = n + g["errors"]
         errp = f"{100 * g['errors'] / attempts:.1f}" if attempts else "-"
-        base_p50 = medians.get((sc, load, conc, base))
+        base_p50 = medians.get((sc, load_key, conc, base))
         ratio = f"{p50 / base_p50:.2f}x" if p50 is not None and base_p50 else "-"
         rss = f"{max(g['rss']):.0f}" if g["rss"] else "-"
         version = ",".join(sorted(g["version"]))
