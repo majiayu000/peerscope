@@ -239,7 +239,7 @@ code,pre{font-family:ui-monospace,Menlo,monospace;font-size:13px}pre{background:
 .list small{display:block;color:var(--mut);font-size:12px}
 .meta{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin:4px 0 8px}.meta b{color:var(--fg);font-weight:600}
 .stage{position:relative;border:1px solid var(--line);border-radius:8px;background:#000;overflow:auto;height:68vh}
-.split{position:relative;transform-origin:0 0}.split .layer{position:absolute;top:0;left:0}.split .layer.top{z-index:2}
+.split{position:relative;transform-origin:0 0}.split .layer{position:absolute;inset:0;background:#000}.split .layer.top{z-index:2}
 .split img,.split video{display:block;max-width:none}.div{position:absolute;top:0;bottom:0;width:2px;background:#fff;z-index:3;cursor:ew-resize;box-shadow:0 0 0 1px #0006}
 .div::after{content:"";position:absolute;top:50%;left:-9px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0006}
 .lab{position:absolute;top:6px;z-index:4;background:#000a;color:#fff;font-size:12px;padding:2px 7px;border-radius:4px}
@@ -306,8 +306,13 @@ function vote(s,i,it,invalid){
   return`<span class="vote">${['好','同','差'].map(g=>`<button class="ctl ${cur===g?'on':''}" data-v="${i}" data-grade="${g}">${g}</button>`).join('')}</span>`
 }
 function exportVotes(){const rows=[...VOTES.values()];const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({exported_at:new Date().toISOString(),votes:rows},null,2)],{type:'application/json'}));a.download='blind-votes.json';a.click()}
-function setupSplit(view){const wrap=view.querySelector('.split');const top=view.querySelector('.layer.top');const base=view.querySelector('.layer.base');const div=view.querySelector('.div');const rl=view.querySelector('.rl');
-function size(){const m=base.querySelector('img,video');if(!m)return;const w=m.naturalWidth||m.videoWidth,h=m.naturalHeight||m.videoHeight;if(!w)return;wrap.style.width=w+'px';wrap.style.height=h+'px';wrap.style.transform=`scale(${st.zoom})`;view.querySelectorAll('.split img,.split video').forEach(x=>{x.style.width=w+'px';x.style.height=h+'px'});apply()}
+function setupSplit(view){const wrap=view.querySelector('.split');const top=view.querySelector('.layer.top');const div=view.querySelector('.div');const rl=view.querySelector('.rl');
+// Align at the same origin, but never resample one output to the other's size.
+const mediaNodes=view.querySelectorAll('.split img,.split video');
+function size(){let w=0,h=0;
+for(const m of mediaNodes){w=Math.max(w,m.naturalWidth||m.videoWidth||0);h=Math.max(h,m.naturalHeight||m.videoHeight||0)}
+if(!w||!h)return;
+wrap.style.width=w+'px';wrap.style.height=h+'px';wrap.style.transform=`scale(${st.zoom})`;apply()}
 function apply(){const w=wrap.offsetWidth;top.style.clipPath=`inset(0 ${100-st.split}% 0 0)`;div.style.left=(w*st.split/100)+'px';rl.style.left=(w*st.split/100+8)+'px'}
 view.querySelectorAll('.split img').forEach(i=>i.complete?size():i.onload=size);view.querySelectorAll('.split video').forEach(v=>v.onloadedmetadata=size);size();
 let drag=false;div.onpointerdown=e=>{drag=true;div.setPointerCapture(e.pointerId)};div.onpointerup=()=>{drag=false;save()};
