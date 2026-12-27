@@ -44,7 +44,7 @@ MD_FILES = [("结论", "00-README.md"), ("竞品调研", "01-competitor-research
             ("性能", "eval/perf/SUMMARY.md")]
 
 
-def inline(s: str) -> str:
+def inline(s: str, link_dir: str = "") -> str:
     s = html.escape(s)
     prefix = "\x00C"
     while prefix in s:
@@ -77,7 +77,12 @@ def inline(s: str) -> str:
                     depth -= 1
                 else:
                     if end > match.end():
-                        urls.append(s[match.end():end])
+                        href = s[match.end():end]
+                        # Nested Markdown tabs move to the root report. Keep
+                        # path-relative evidence links anchored to their source.
+                        if link_dir and not re.match(r"(?:[A-Za-z][A-Za-z0-9+.-]*:|[/#?])", href):
+                            href = f"{link_dir}/{href}"
+                        urls.append(href)
                         pieces.append(s[start:match.start()])
                         pieces.append(f'<a href="{prefix}U{len(urls) - 1};" target="_blank" rel="noopener">{match[1]}</a>')
                         start = end + 1
@@ -115,7 +120,7 @@ def table_cells(line: str) -> list[str]:
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
-def md_to_html(md: str) -> str:
+def md_to_html(md: str, link_dir: str = "") -> str:
     out, lines, i = [], md.splitlines(), 0
     fence = None
     fence_indent = 0
@@ -146,7 +151,7 @@ def md_to_html(md: str) -> str:
         if m:
             lvl = len(m.group(1)) + 1
             heading = re.sub(r"(?:^|[ \t]+)#+[ \t]*$", "", m.group(2))
-            out.append(f"<h{lvl}>{inline(heading)}</h{lvl}>")
+            out.append(f"<h{lvl}>{inline(heading, link_dir)}</h{lvl}>")
             i += 1
             continue
         if ln.strip().startswith("|"):
@@ -160,21 +165,21 @@ def md_to_html(md: str) -> str:
                 if (body and len(body[0]) == len(head)
                         and all(re.fullmatch(r"\s*:?-{3,}:?\s*", c) for c in body[0])):
                     body = body[1:]
-                out.append('<div class="tw"><table><thead><tr>' + "".join(f"<th>{inline(c.strip())}</th>" for c in head) + "</tr></thead><tbody>")
+                out.append('<div class="tw"><table><thead><tr>' + "".join(f"<th>{inline(c.strip(), link_dir)}</th>" for c in head) + "</tr></thead><tbody>")
                 for r in body:
-                    out.append("<tr>" + "".join(f"<td>{inline(c.strip())}</td>" for c in r) + "</tr>")
+                    out.append("<tr>" + "".join(f"<td>{inline(c.strip(), link_dir)}</td>" for c in r) + "</tr>")
                 out.append("</tbody></table></div>")
             continue
         if re.match(r"^\s*[-*]\s+", ln):
             out.append("<ul>")
             while i < len(lines) and re.match(r"^\s*[-*]\s+", lines[i]):
                 item = re.sub(r"^\s*[-*]\s+", "", lines[i])
-                out.append(f"<li>{inline(item)}</li>")
+                out.append(f"<li>{inline(item, link_dir)}</li>")
                 i += 1
             out.append("</ul>")
             continue
         if ln.strip():
-            out.append(f"<p>{inline(ln.strip())}</p>")
+            out.append(f"<p>{inline(ln.strip(), link_dir)}</p>")
         i += 1
     if fence is not None:
         out.append("</pre>")
@@ -380,7 +385,8 @@ def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | Non
         if markdown.strip():
             tid = f"t{len(tabs)}"
             tabs.append((tid, name))
-            bodies.append(f'<section class="tab" id="{tid}">{md_to_html(markdown)}</section>')
+            link_dir = rel.rpartition("/")[0]
+            bodies.append(f'<section class="tab" id="{tid}">{md_to_html(markdown, link_dir)}</section>')
     if data is None:
         data = checked_report_data(rdir)
     if copy:
