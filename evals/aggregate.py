@@ -4,6 +4,7 @@
 Usage: aggregate.py <run_dir>
 <run_dir> holds blind-key.json ({case: {"with": "X"|"Y", "without": ...}}) and
 grade-<case>.json (judge output: {"X": {"grades": {id: {"pass": bool}}, "useful": n}, "Y": ...}).
+A case's optional `graders` list pins the expected IDs before judging.
 Prints a markdown table and writes summary.json. Counts come from the files, never by hand.
 """
 import json, pathlib, re, sys
@@ -42,6 +43,19 @@ def checked_pair(case, labels, grades):
             sys.exit(f"{case}: {label} useful must be a number from 1 to 5")
     if grades["X"]["grades"].keys() != grades["Y"]["grades"].keys():
         sys.exit(f"{case}: X and Y must be scored on the same graders")
+    if "graders" in labels:
+        expected = labels["graders"]
+        if (not isinstance(expected, list) or not expected
+                or any(not isinstance(name, str) or not name.strip() for name in expected)
+                or len(set(expected)) != len(expected)):
+            sys.exit(f"{case}: graders in blind-key.json must be a nonempty list of unique, nonblank IDs")
+        # X and Y agree above; they can still agree on the wrong denominator.
+        expected_ids = set(expected)
+        actual = grades["X"]["grades"].keys()
+        missing = sorted(expected_ids - actual)
+        unexpected = sorted(actual - expected_ids)
+        if missing or unexpected:
+            sys.exit(f"{case}: grades differ from blind-key.json: missing={missing!r}, unexpected={unexpected!r}")
     return pair
 
 
