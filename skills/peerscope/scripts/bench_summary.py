@@ -13,6 +13,7 @@ A dash denotes an unavailable measure; measured zero values remain numeric.
 import argparse
 import json
 import math
+import os
 import pathlib
 import re
 import statistics
@@ -81,6 +82,18 @@ def unique_object(pairs):
     return obj
 
 
+def raw_json_files(raw):
+    # rglob suppresses directory scan failures, which can silently remove runs.
+    def fail(exc):
+        raise exc
+
+    for directory, _, names in os.walk(raw, onerror=fail):
+        for name in names:
+            path = pathlib.Path(directory, name)
+            if path.match("*.json"):
+                yield path
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("raw")
@@ -95,9 +108,12 @@ def main() -> int:
     groups = defaultdict(lambda: {"samples": [], "round_p50": [], "errors": 0, "rss": [], "version": set()})
     products = []
     round_sources = {}
-    for f in sorted(raw.rglob("*.json")):
-        if f.is_dir():
-            continue
+    try:
+        files = sorted(raw_json_files(raw))
+    except OSError as exc:
+        print(f"{exc.filename or raw}: cannot scan benchmark directory: {exc.strerror or exc}", file=sys.stderr)
+        return 1
+    for f in files:
         try:
             source = f.read_text(encoding="utf-8")
             d = json.loads(source, object_pairs_hook=unique_object)
