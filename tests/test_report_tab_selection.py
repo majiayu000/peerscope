@@ -13,7 +13,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "skills/peerscope/scripts/build_r
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js to run the embedded viewer")
 @pytest.mark.parametrize("case", ["valid", "removed", "blank", "navigation", "insert_before",
-                                   "remove_before", "remove_middle", "legacy"])
+                                   "remove_before", "remove_middle", "legacy", "hash_reset"])
 def test_shared_report_tab_navigation(tmp_path, case):
     for name in ("00-README.md", "01-competitor-research.md", "04-growth.md"):
         (tmp_path / name).write_text("# " + name, encoding="utf-8")
@@ -27,6 +27,10 @@ def test_shared_report_tab_navigation(tmp_path, case):
         (tmp_path / "01-competitor-research.md").unlink()
     else:
         (tmp_path / "04-growth.md").unlink()
+    if case == "hash_reset":
+        (tmp_path / "report.json").write_text(json.dumps({"samples": [
+            {"id": "one", "tags": ["surface"]}, {"id": "two", "tags": ["quality"]},
+        ]}), encoding="utf-8")
     if case == "legacy":
         (tmp_path / "report.json").write_text(json.dumps({"samples": [{"id": "fixture", "input": {}}]}),
                                               encoding="utf-8")
@@ -35,7 +39,7 @@ def test_shared_report_tab_navigation(tmp_path, case):
     tab_ids = re.findall(r'<button data-t="([^"]+)"', page)
     section_ids = re.findall(r'<section class="tab" id="([^"]+)"', page)
     assert tab_ids == section_ids and len(old_ids) == 3
-    assert len(tab_ids) == {"insert_before": 4, "legacy": 3}.get(case, 2)
+    assert len(tab_ids) == {"insert_before": 4, "legacy": 3, "hash_reset": 3}.get(case, 2)
     data, script = re.findall(r"<script[^>]*>(.*?)</script>", page, flags=re.S)
     pre = r"""
 const assert = require('node:assert/strict');
@@ -60,6 +64,8 @@ const document={
     post = r"""
 return {
   selected:()=>st.tab,
+  state:()=>JSON.parse(JSON.stringify(st)),
+  visibleRows:()=>visible().map(row=>row.id),
   visible:()=>sections.filter(s=>s.on).map(s=>s.id),
   active:()=>buttons.filter(b=>b.on).map(b=>b.id),
   zoom:()=>st.zoom,
@@ -107,6 +113,18 @@ if (testCase==='valid') {
   for (const absent of ['t2','t01','t1.5','t-1']) {
     legacy.navigate('#tab='+absent);
     assert.deepEqual(legacy.visible(),[first]);
+  }
+} else if (testCase==='hash_reset') {
+  const start='#tab=research&tag=quality&s=two&mode=grid&zoom=4&split=88&blind=1&a=1&b=0';
+  const opened=openReport(start);
+  assert.deepEqual(opened.visibleRows(),['two']);
+  assert.equal(opened.state().blind,1);
+  for (const fragment of ['#tab=cmp','','#tag=surface',start]) {
+    opened.navigate(fragment);
+    const fresh=openReport(fragment);
+    assert.deepEqual(opened.visibleRows(),fresh.visibleRows());
+    assert.deepEqual(opened.state(),fresh.state());
+    assert.deepEqual(opened.active(),fresh.active());
   }
 } else if (testCase==='navigation') {
   const opened=openReport('#tab='+second);
