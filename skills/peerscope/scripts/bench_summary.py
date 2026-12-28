@@ -175,6 +175,18 @@ def main() -> int:
             if exact != Decimal(label):
                 label = str(exact)
         del source
+        version = str(d.get("version", "?"))
+        # JSON permits escaped lone surrogates even when the input bytes
+        # themselves are valid UTF-8. Reject unusable display labels while
+        # reading the raw records, before writing even the table header.
+        for field, value in (("scenario", d["scenario"]), ("load", label),
+                             ("product", d["product"]), ("version", version)):
+            try:
+                value.encode("utf-8")
+            except UnicodeEncodeError:
+                print(f"{f}: {field} contains invalid Unicode (unpaired surrogate)",
+                      file=sys.stderr)
+                return 1
         key = (d["scenario"], load_key, concurrency, d["product"])
         if "round" in d:
             # One raw record represents a run; a copied file is not a repeat.
@@ -183,7 +195,7 @@ def main() -> int:
             if type(round_id) is not int and not (isinstance(round_id, str) and round_id.strip()):
                 print(f"{f}: round must be an integer or a nonblank string", file=sys.stderr)
                 return 1
-            identity = (*key, str(d.get("version", "?")), str(round_id))
+            identity = (*key, version, str(round_id))
             if identity in round_sources:
                 print(f"{f}: duplicate benchmark round {round_id!r}; "
                       f"already recorded in {round_sources[identity]}", file=sys.stderr)
@@ -230,7 +242,6 @@ def main() -> int:
                 print(f"{f}: rss_mb must be a finite nonnegative number", file=sys.stderr)
                 return 1
             g["rss"].append(float(rss))
-        version = str(d.get("version", "?"))
         if g["version"] and version not in g["version"]:
             prior = next(iter(g["version"]))
             print(f"{f}: mixed versions for {key!r}: {prior!r} and {version!r}; "
