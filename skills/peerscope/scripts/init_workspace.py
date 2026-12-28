@@ -151,11 +151,7 @@ def main() -> int:
         print(f"{state_path}: invalid Unicode (unpaired surrogate in workspace state)", file=sys.stderr)
         return 1
 
-    (root / "competitors").mkdir(parents=True, exist_ok=True)
     rdir = root / "rounds" / round_id
-    for sub in ("eval", "evidence"):
-        (rdir / sub).mkdir(parents=True, exist_ok=True)
-
     if tier == "quick" or a.plan:
         seeds = {}
     elif a.stage == "G":
@@ -164,12 +160,22 @@ def main() -> int:
         seeds = {"01-competitor-research.md": ASSETS / "report-research.md"}
         if a.stage != "0" and tier == "deep":  # stage 0: no product yet; standard: ledger only on request
             seeds["03-catchup-ledger.md"] = ASSETS / "catchup-ledger.md"
+    headings = ("00-README.md",) if a.stage == "G" or tier == "quick" or a.plan else ("00-README.md", "02-my-plan.md")
+    for name in (*seeds, *headings):
+        dst = rdir / name
+        if dst.exists() and not dst.is_file():
+            print(f"{dst}: expected a report file", file=sys.stderr)
+            return 1
+
+    (root / "competitors").mkdir(parents=True, exist_ok=True)
+    for sub in ("eval", "evidence"):
+        (rdir / sub).mkdir(parents=True, exist_ok=True)
     for name, src in seeds.items():
         dst = rdir / name
         if not dst.exists():
             shutil.copy(src, dst)
     product_name = state.get("name", a.name)
-    for name in ("00-README.md",) if a.stage == "G" or tier == "quick" or a.plan else ("00-README.md", "02-my-plan.md"):
+    for name in headings:
         dst = rdir / name
         if not dst.exists():
             dst.write_text(f"# {product_name} — {name[3:-3]} — {round_id}\n", encoding="utf-8")
