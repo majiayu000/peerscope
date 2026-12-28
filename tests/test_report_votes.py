@@ -124,3 +124,32 @@ download.onclick();
 process.stdout.write(output);
 """
     assert vote_export(tmp_path, manifest, post) == []
+
+
+def test_blind_votes_require_an_unambiguous_variant_name_per_sample(tmp_path):
+    variants = []
+    # Different sources may claim the same name. Anonymous outputs are still
+    # viewable, but a vote for them cannot be attributed after unblinding.
+    for i, name in enumerate(["Twin", "Twin", None, "", "  ", 4, "Only", "only"]):
+        src = f"output-{i}.svg"
+        (tmp_path / src).write_text(f'<svg xmlns="http://www.w3.org/2000/svg"><text>{i}</text></svg>')
+        variants.append({"src": src} if name is None else {"src": src, "name": name})
+    samples = [{"id": "one", "variants": variants},
+               {"id": "two", "variants": [{"name": "Twin", "src": "output-0.svg"}]}]
+    post = r"""
+const assert = require('node:assert/strict');
+function chooseAll(){
+    const indices=buttons.filter(b=>b.dataset.grade==='好').map(b=>b.dataset.v);
+    for(const i of indices)buttons.find(b=>b.dataset.v===i&&b.dataset.grade==='好').onclick();
+    return indices.length;
+}
+assert.equal(chooseAll(),2);
+assert.equal((view.innerHTML.match(/不可评分/g)||[]).length,6);
+st.s='two';renderCompare();
+assert.equal(chooseAll(),1);
+download.onclick();process.stdout.write(output);
+"""
+    votes = vote_export(tmp_path, {"samples": samples}, post)
+    assert sorted((v["sample"], v["variant"]) for v in votes) == [
+        ("one", "Only"), ("one", "only"), ("two", "Twin"),
+    ]
