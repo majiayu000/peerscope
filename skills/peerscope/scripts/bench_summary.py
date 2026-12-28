@@ -105,7 +105,7 @@ def main() -> int:
         print(f"{a.raw}: expected a benchmark raw directory", file=sys.stderr)
         return 1
 
-    groups = defaultdict(lambda: {"samples": [], "round_p50": [], "errors": 0, "rss": [], "version": set()})
+    groups = defaultdict(lambda: {"samples": [], "round_p50": [], "errors": 0, "rss": None, "version": set()})
     products = []
     round_sources = {}
     try:
@@ -241,7 +241,11 @@ def main() -> int:
             if not valid_measurement(rss):
                 print(f"{f}: rss_mb must be a finite nonnegative number", file=sys.stderr)
                 return 1
-            g["rss"].append(float(rss))
+            # Only the peak is reported. Retain the first value on equal
+            # measurements, as max() did (including the sign of zero).
+            rss = float(rss)
+            if g["rss"] is None or rss > g["rss"]:
+                g["rss"] = rss
         if g["version"] and version not in g["version"]:
             prior = next(iter(g["version"]))
             print(f"{f}: mixed versions for {key!r}: {prior!r} and {version!r}; "
@@ -285,7 +289,7 @@ def main() -> int:
         errp = f"{100 * g['errors'] / attempts:.1f}" if attempts else "-"
         base_p50 = medians.get((sc, load_key, conc, base))
         ratio = f"{p50 / base_p50:.2f}x" if p50 is not None and base_p50 else "-"
-        rss = f"{max(g['rss']):.0f}" if g["rss"] else "-"
+        rss = f"{g['rss']:.0f}" if g["rss"] is not None else "-"
         version = ",".join(sorted(g["version"]))
         print(f"| {table_label(sc)} | {table_label(load)} | {conc} | {table_label(prod)} | {table_label(version)} | {n} | "
               f"{latencies} | {cv_text} | {errp} | {rss} | {ratio} |")
