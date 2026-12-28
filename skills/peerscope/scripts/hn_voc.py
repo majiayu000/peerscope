@@ -74,6 +74,15 @@ def flatten(node, depth=0):
         yield from flatten(c, depth + 1)
 
 
+def print_preview(line):
+    # Keep the console encoding; escape only characters it cannot display.
+    try:
+        print(line)
+    except UnicodeEncodeError:
+        encoding = sys.stdout.encoding or "utf-8"
+        print(line.encode(encoding, "backslashreplace").decode(encoding))
+
+
 def main(argv):
     if len(argv) < 3 or argv[0] not in ("search", "thread"):
         print(__doc__)
@@ -87,7 +96,7 @@ def main(argv):
             for h in out[q]:
                 points = "N/A" if h["points"] is None else h["points"]
                 comments = "N/A" if h["num_comments"] is None else h["num_comments"]
-                print(f'{q[:20]:20} {points:>4} {comments:>4} {(h["created_at"] or "")[:10]} {item_url(h["objectID"])} {(h["title"] or "")[:70]}')
+                print_preview(f'{q[:20]:20} {points:>4} {comments:>4} {(h["created_at"] or "")[:10]} {item_url(h["objectID"])} {(h["title"] or "")[:70]}')
         dest.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
         return 0
     dest.mkdir(parents=True, exist_ok=True)
@@ -103,9 +112,9 @@ def main(argv):
             count += 1
             if depth <= 1:
                 preview.append((cid, depth, author, text[:220]))
-        print(f"## {item_url(sid)} {d.get('title')} ({count} comments)")
+        print_preview(f"## {item_url(sid)} {d.get('title')} ({count} comments)")
         for cid, depth, author, text in preview:
-            print(f"{item_url(cid)} d{depth} {author}: {text}")
+            print_preview(f"{item_url(cid)} d{depth} {author}: {text}")
     return 0
 
 
