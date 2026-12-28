@@ -21,9 +21,19 @@ TAG = re.compile(r"\[[ED][0-5]\]")
 STATEMENT_BREAK = re.compile(r"(?<=[。！？；])|(?<=[.!?;])(?=\s)")
 
 
+def statements(line):
+    """Yield slices lazily; do not retain every sentence of a long line."""
+    start = 0
+    for boundary in STATEMENT_BREAK.finditer(line):
+        end = boundary.start()
+        yield line[start:end]
+        start = end
+    yield line[start:]
+
+
 def asserted_claims(line):
     """Yield each asserted statement and the end of its first strong wording."""
-    for statement in STATEMENT_BREAK.split(line):
+    for statement in statements(line):
         text = statement.strip()
         match = STRONG.search(text)
         if match and not NEGATED.search(text):
