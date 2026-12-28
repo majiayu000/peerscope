@@ -5,7 +5,7 @@ Usage: aggregate.py <run_dir>
 <run_dir> holds blind-key.json ({case: {"with": "X"|"Y", "without": ...}}) and
 grade-<case>.json (judge output: {"X": {"grades": {id: {"pass": bool}}, "useful": n}, "Y": ...}).
 A case's optional `graders` list pins the expected IDs before judging.
-Prints a markdown table and writes summary.json. Counts come from the files, never by hand.
+Prints a UTF-8 Markdown table and writes summary.json. Counts come from the files, never by hand.
 """
 import json, pathlib, re, sys
 
@@ -110,4 +110,6 @@ def main(run):
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         print(__doc__); sys.exit(2)
+    # Markdown output is a UTF-8 document, regardless of the console locale.
+    sys.stdout.reconfigure(encoding="utf-8")
     main(sys.argv[1])
