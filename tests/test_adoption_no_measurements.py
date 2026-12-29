@@ -22,6 +22,10 @@ class EmptyAdoptionTargetTest(unittest.TestCase):
                 return {"ranks": []}
             if url.startswith("https://formulae.brew.sh/"):
                 return {"analytics": {}}
+            if url.startswith("https://huggingface.co/api/models/"):
+                name = url.partition("?")[0].rsplit("/", 1)[-1]
+                return {"absent": {}, "nulls": {"downloads": None, "likes": None},
+                        "partial": {"downloads": 0}}[name]
             if url.startswith("https://hn.algolia.com/"):
                 return {"nbHits": 0}
             raise AssertionError(url)
@@ -64,3 +68,22 @@ class EmptyAdoptionTargetTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(keys, [("hn", "sample", "stories_over_100pts")])
         self.assertEqual(rows[0]["value"], 0)
+
+    def test_absent_and_null_source_fields_are_not_measurements(self):
+        for name in ("absent", "nulls"):
+            with self.subTest(name=name):
+                status, keys, rows = self.collect(f"hf:example/{name}")
+                self.assertEqual(status, 1)
+                self.assertEqual(keys, [("hf", f"example/{name}", "error")])
+                self.assertIn("source returned no measurements", rows[0]["value"])
+
+    def test_unavailable_target_does_not_hide_partially_measured_target(self):
+        status, _, rows = self.collect("hf:example/nulls", "hf:example/partial")
+        self.assertEqual(status, 0)
+        self.assertEqual([(r["name"], r["metric"], r["window"], r["value"])
+                          for r in rows[1:]], [
+            ("example/partial", "downloads", "30d", 0),
+            ("example/partial", "downloads", "all-time", None),
+            ("example/partial", "likes", "all-time", None),
+        ])
+        self.assertEqual(rows[0]["metric"], "error")
