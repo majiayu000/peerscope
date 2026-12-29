@@ -54,7 +54,9 @@ quick 不算完成态。它的结论里不能出现“优势”“领先”，�
 
 前提卡由用户确认后，写 `premise.confirmed=true, confirmed_by="user"`。用户不在、只能按假设推进时，`confirmed` 保持 false，写 `confirmed_by="assumed"`，并在 00-README 开头写明“本轮结论建立在以下假设上”。不能把自己的假设记成用户已确认。
 
-运行 `python3 scripts/init_workspace.py <工作区> --stage <0-3|G> --name <产品名> --tier <quick|standard|deep>` 创建或续用工作区（见 §5）。
+脚本路径以本次加载的 `SKILL.md` 所在目录为准。将 `PEERSCOPE_SKILL_DIR` 设为该目录的绝对路径（例如用本仓库安装器装到 Claude Code 时：`export PEERSCOPE_SKILL_DIR="$HOME/.claude/skills/peerscope"`；Codex 对应 `~/.codex/skills/peerscope`）。保持当前项目目录不变，这样相对的工作区与报告路径仍指向项目。
+
+运行 `python3 "$PEERSCOPE_SKILL_DIR/scripts/init_workspace.py" <工作区> --stage <0-3|G> --name <产品名> --tier <quick|standard|deep>` 创建或续用工作区（见 §5）。
 
 ## 1. 判阶段，按阶段加载
 
@@ -181,7 +183,7 @@ docs/peerscope/
 
 质量不靠脚本卡，靠两步：
 
-1. **自查**：先跑 `python3 scripts/check_report.py <round>`（合并成一份转发报告时也对那份跑），把每一处都改掉：补链接、改成白话，或者把“没有 / 独有”写明查了哪里、降级为“在已查范围内未发现”。它查的是 §5 那些转发规则和“对手没有”的出处，靠文字规则这两项 9 份里还是漏了 4 份和 2 份。然后按 review.md 的“高发错误清单”过一遍。**卖点是一种保护、隔离或校验时，作者自己先试着绕过它**（换参数、换路径、分两步做、换个入口），把命令和结果写进 01 的关键事实核验表；没有这一行不交付。vibeguard 的 pre-push 保护一条 `--no-verify` 就绕过了，第一稿和抽样核验都没发现，多花了一轮审查。前提是用户确认的还是假设？强结论背后有没有实测或成规模的用户证据？关键事实回到一手来源核过没有，尤其是自己顺手写下、没去验证的判断？覆盖率和“没做到”写了没有？有没有重复内容和空模板？
+1. **自查**：先跑 `python3 "$PEERSCOPE_SKILL_DIR/scripts/check_report.py" <round>`（合并成一份转发报告时也对那份跑），把每一处都改掉：补链接、改成白话，或者把“没有 / 独有”写明查了哪里、降级为“在已查范围内未发现”。它查的是 §5 那些转发规则和“对手没有”的出处，靠文字规则这两项 9 份里还是漏了 4 份和 2 份。然后按 review.md 的“高发错误清单”过一遍。**卖点是一种保护、隔离或校验时，作者自己先试着绕过它**（换参数、换路径、分两步做、换个入口），把命令和结果写进 01 的关键事实核验表；没有这一行不交付。vibeguard 的 pre-push 保护一条 `--no-verify` 就绕过了，第一稿和抽样核验都没发现，多花了一轮审查。前提是用户确认的还是假设？强结论背后有没有实测或成规模的用户证据？关键事实回到一手来源核过没有，尤其是自己顺手写下、没去验证的判断？覆盖率和“没做到”写了没有？有没有重复内容和空模板？
 2. **独立审查**：派一个**第三方审查 agent**。它不参与调研，也不参与下结论，只按 [review.md](references/review.md) 的 brief 审查：抽查事实、核对措辞和证据是否匹配、找遗漏和前提错误。`scripts/scan_claims.py` 用少量关键词列出强结论句子，只是给审查员的提示，不判通过与否。
 3. 按审查意见修改，处置结果记在 `reviews/` 里。只要有必须改，就换一个新的审查 agent 复审，直到总评是“可以交付”，最多审 3 次（见 review.md）。
 
