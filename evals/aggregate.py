@@ -7,7 +7,7 @@ grade-<case>.json (judge output: {"X": {"grades": {id: {"pass": bool}}, "useful"
 A case's optional `graders` list pins the expected IDs before judging.
 Prints a UTF-8 Markdown table and writes summary.json. Counts come from the files, never by hand.
 """
-import json, pathlib, re, sys
+import json, pathlib, re, stat, sys, tempfile
 
 def table_cell(value):
     """Keep display identifiers inside one Markdown cell without altering JSON."""
@@ -102,12 +102,36 @@ def main(run):
             failed = [k for k, v in r["grades"].items() if not v["pass"]]
             t = tot[arm]; t[0] += len(passed); t[1] += len(passed) + len(failed); t[2] += r["useful"]; t[3] += 1
             rows.append((case, arm, f"{len(passed)}/{len(passed)+len(failed)}", r["useful"], ", ".join(failed) or "—"))
+    # Finish the on-disk result before publishing a scoreboard to stdout.
+    try:
+        # Follow an existing output symlink as write_text did.
+        target = (run / "summary.json").resolve()
+        mode = None
+        try:
+            info = target.stat()
+        except FileNotFoundError:
+            pass
+        else:
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                sys.exit("summary.json: expected a regular, single-link output file")
+            with target.open("ab"):  # Verify write permission without truncating.
+                pass
+            mode = info.st_mode & 0o777
+        with tempfile.TemporaryDirectory(dir=target.parent) as folder:
+            staged = pathlib.Path(folder) / "summary.json"
+            staged.write_text(json.dumps({"rows": rows, "totals": tot}, ensure_ascii=False, indent=1),
+                              encoding="utf-8")
+            if mode is not None:
+                staged.chmod(mode)
+            staged.replace(target)
+    except (OSError, RuntimeError) as exc:
+        sys.exit(f"summary.json: could not write evaluation summary: {exc}")
+
     print("| case | arm | pass | useful | failed |\n|---|---|---|---|---|")
     for r in rows:
         print("| " + " | ".join(map(table_cell, r)) + " |")
     for arm, (p, n, u, k) in tot.items():
         print(f"\n{arm}: {p}/{n} ({p/n:.0%}), useful avg {u/k:.1f}")
-    (run / "summary.json").write_text(json.dumps({"rows": rows, "totals": tot}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
