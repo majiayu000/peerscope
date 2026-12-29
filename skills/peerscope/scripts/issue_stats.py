@@ -22,9 +22,9 @@ SEARCH_RESULT_CAP = 1000
 
 
 def gh(args):
-    out = subprocess.run(["gh", *args], capture_output=True, text=True)
+    out = subprocess.run(["gh", *args], capture_output=True)
     if out.returncode != 0:
-        raise SystemExit(out.stderr.strip() or f"gh {' '.join(args)} failed")
+        raise SystemExit(out.stderr.decode("utf-8", errors="replace").strip() or f"gh {' '.join(args)} failed")
     return json.loads(out.stdout or "null")
 
 
@@ -96,7 +96,11 @@ def main() -> int:
         "collected_at": now.isoformat(timespec="seconds"),
         "evidence_level": "E3",
     }
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    try:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    except UnicodeEncodeError:
+        # JSON escapes preserve every code point even on narrow output streams.
+        print(json.dumps(result, indent=2))
     return 0
 
 
