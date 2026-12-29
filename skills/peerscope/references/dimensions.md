@@ -29,7 +29,7 @@
 
 | 维度 | 子项 | 取证 |
 |---|---|---|
-| Issue 健康度 | open/closed 比例、首次响应时间、关闭时长中位数、stale 比例、回归频率 | `gh api` 统计（`scripts/issue_stats.py`）。跨项目比较时按 star 或活跃用户量归一化，只和规模相近的项目比 |
+| Issue 健康度 | open/closed 数量、首次响应时长（抽样）、关闭时长中位数、stale 占比 | `scripts/issue_stats.py` 按创建日期取样；对齐时间窗，注明样本数和是否截断。时长保留小时/天，stale 占比以样本中的 open issue 为分母，不再除以 star 或活跃用户数。若要比较回归频率，需另行核对哪些 issue 属于回归，并说明分母。 |
 | 痛点聚类 | 高赞 issue、反复出现的抱怨、被拒绝的需求、workaround 帖 | 17 个信源、抽样和聚类方法见 [voc-sources.md](voc-sources.md) |
 | 口碑 | 好评说什么、差评说什么、迁移原因（“why I switched from X”） | 必须写清 N、时间窗、来源偏差（厂商邀请的评价、软广） |
 
