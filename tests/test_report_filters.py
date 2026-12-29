@@ -40,7 +40,7 @@ const document = {
     post = r"""
 assert.match(view.innerHTML, /<b>night<\/b>/);
 assert.equal(controls.style.display, 'flex');
-location.hash = '#mode=grid&tags=day,night';
+location.hash = '#mode=grid&s=night&tags=day,night';
 change();
 assert.match(widgets['.tags'].innerHTML, /0\/2/);
 assert.equal(widgets['.list'].innerHTML, '');
@@ -48,9 +48,14 @@ assert.match(view.innerHTML, /没有符合筛选的样本/);
 assert.doesNotMatch(view.innerHTML, /<video|<b>night<\/b>/);
 assert.equal(controls.style.display, 'none');
 assert.equal(clip.paused, true);
-location.hash = '#mode=grid&tags=';
+location.hash = '#mode=grid&s=night&tags=';
 change();
 assert.match(view.innerHTML, /<b>night<\/b>/);
+assert.equal(controls.style.display, 'flex');
+// Without an explicit sample, the new URL uses the default rather than old state.
+location.hash = '#mode=grid&tags=';
+change();
+assert.match(view.innerHTML, /<b>day<\/b>/);
 location.hash = '#mode=grid&tags=day';
 change();
 assert.match(view.innerHTML, /<b>day<\/b>/);

@@ -260,7 +260,8 @@ code,pre{font-family:ui-monospace,Menlo,monospace;font-size:13px}pre{background:
 
 JS = r"""
 const D=JSON.parse(document.getElementById('data').textContent);const S=D.samples||[];
-const st=Object.assign({tab:document.querySelector('nav button')?.dataset.t||'',tags:[],s:S[0]?.id||'',mode:'split',zoom:1,split:50,blind:0,a:0,b:1},parseHash());
+function readState(){return Object.assign({tab:document.querySelector('nav button')?.dataset.t||'',tags:[],s:S[0]?.id||'',mode:'split',zoom:1,split:50,blind:0,a:0,b:1},parseHash())}
+let st=readState();
 function parseHash(){const o={};location.hash.slice(1).split('&').forEach(kv=>{const[k,v]=kv.split('=');if(!k)return;let d;try{d=decodeURIComponent(v||'')}catch{return}if(k==='tag'){(o.tags??=[]).push(d);return}o[k]=k==='tags'?(d?d.split(','):[]):(['zoom','split','blind','a','b'].includes(k)?+d:d)});return o}
 function save(){history.replaceState(null,'','#'+Object.entries(st).flatMap(([k,v])=>k==='tags'?(v.length?v.map(t=>'tag='+encodeURIComponent(t)):['tags=']):[k+'='+encodeURIComponent(v)]).join('&'))}
 function tabs(){const buttons=[...document.querySelectorAll('nav button')];
@@ -367,7 +368,7 @@ const cmp=document.getElementById('cmp');if(cmp){cmp.querySelector('[data-blind]
 cmp.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{st.zoom=Math.max(.25,Math.min(8,+(st.zoom*(+b.dataset.z)).toFixed(3)));renderCompare();save()});
 cmp.querySelector('[data-export]').onclick=exportVotes}
 document.querySelector('[data-theme-toggle]').onclick=()=>{const r=document.documentElement;const dark=r.dataset.theme?r.dataset.theme==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=dark?'light':'dark'};
-window.addEventListener('hashchange',()=>{Object.assign(st,parseHash());tabs();renderCompare()});
+window.addEventListener('hashchange',()=>{st=readState();tabs();renderCompare()});
 tabs();renderCompare();
 """
 
