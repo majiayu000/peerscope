@@ -193,7 +193,7 @@ def main() -> int:
     state_path.write_bytes(state_bytes)
 
     prev = [r for r in state["rounds"] if r != round_id]
-    print(json.dumps({
+    result = {
         "workspace": str(root),
         "round": str(rdir),
         "resumed": resumed,
@@ -201,7 +201,15 @@ def main() -> int:
         "premise_confirmed": state["premise"].get("confirmed", False),
         "peers": len(state["peers"]),
         "tier": tier,
-    }, ensure_ascii=False, indent=2))
+    }
+    output = json.dumps(result, ensure_ascii=False, indent=2)
+    # Narrow streams can reject or replace Unicode after the workspace has
+    # been written. Check strict encodability and escape JSON if necessary.
+    try:
+        output.encode(sys.stdout.encoding or "utf-8")
+    except UnicodeEncodeError:
+        output = json.dumps(result, indent=2)
+    print(output)
     return 0
 
 
