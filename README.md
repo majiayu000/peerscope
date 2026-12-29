@@ -10,7 +10,7 @@ A staged competitive-analysis skill for Claude Code and Codex: compare your prod
 ## What it does
 
 - **Staged depth**: 0 idea-stage market research and go/no-go → 1 source-level benchmarking while building → 2 full-dimension comparison after launch → 3 re-evaluation with the same ruler. A growth lens (why it didn't take off / how they grew) can be layered on any stage.
-- **Breadth**: six dimension groups (product, experience, issues & feedback, project & business, distribution & growth, demand & market); 8 product-type profiles; 17 voice-of-customer sources; 20 adoption data sources; a candidate-discovery SOP (≥10 candidates, ≥5 deep dives); substitutes and "do nothing" count as competitors.
+- **Breadth**: six dimension groups (product, experience, issues & feedback, project & business, distribution & growth, demand & market); 8 product-type profiles; 17 voice-of-customer sources; 20 adoption data sources; a candidate-discovery SOP (≥10 candidates; 2–3 deep dives for quick, ≥5 for standard/deep); substitutes and "do nothing" count as competitors.
 - **Depth**: eight side-by-side eval types — experience, performance, quality, cost, robustness, security self-check, compatibility, agent usability.
 - **Methods**: Kano, JTBD, ODI, positioning 2x2, win/loss, scenario weighting, switching cost, price normalization, parity classification.
 - **Two evidence axes**: E0–E5 for product claims, D0–D4 for demand claims. No "we lead" without E4+, no "more popular" without D2+.

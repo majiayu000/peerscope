@@ -39,9 +39,14 @@ import shutil
 import sys
 from urllib.request import pathname2url
 
-MD_FILES = [("结论", "00-README.md"), ("竞品调研", "01-competitor-research.md"),
-            ("追赶台账", "03-catchup-ledger.md"), ("增长", "04-growth.md"),
-            ("性能", "eval/perf/SUMMARY.md")]
+# These IDs are part of shared URLs; they must not depend on which files exist.
+MD_FILES = [
+    ("overview", "结论", "00-README.md"),
+    ("research", "竞品调研", "01-competitor-research.md"),
+    ("catchup", "追赶台账", "03-catchup-ledger.md"),
+    ("growth", "增长", "04-growth.md"),
+    ("performance", "性能", "eval/perf/SUMMARY.md"),
+]
 
 
 def inline(s: str, link_dir: str = "") -> str:
@@ -255,12 +260,17 @@ code,pre{font-family:ui-monospace,Menlo,monospace;font-size:13px}pre{background:
 
 JS = r"""
 const D=JSON.parse(document.getElementById('data').textContent);const S=D.samples||[];
-const st=Object.assign({tab:document.querySelector('nav button')?.dataset.t||'',tags:[],s:S[0]?.id||'',mode:'split',zoom:1,split:50,blind:0,a:0,b:1},parseHash());
+function readState(){return Object.assign({tab:document.querySelector('nav button')?.dataset.t||'',tags:[],s:S[0]?.id||'',mode:'split',zoom:1,split:50,blind:0,a:0,b:1},parseHash())}
+let st=readState();
 function parseHash(){const o={};location.hash.slice(1).split('&').forEach(kv=>{const[k,v]=kv.split('=');if(!k)return;let d;try{d=decodeURIComponent(v||'')}catch{return}if(k==='tag'){(o.tags??=[]).push(d);return}o[k]=k==='tags'?(d?d.split(','):[]):(['zoom','split','blind','a','b'].includes(k)?+d:d)});return o}
 function save(){history.replaceState(null,'','#'+Object.entries(st).flatMap(([k,v])=>k==='tags'?(v.length?v.map(t=>'tag='+encodeURIComponent(t)):['tags=']):[k+'='+encodeURIComponent(v)]).join('&'))}
 function tabs(){const buttons=[...document.querySelectorAll('nav button')];
 // A regenerated report may no longer contain a tab referenced by a saved URL.
-if(buttons.length&&!buttons.some(b=>b.dataset.t===st.tab))st.tab=buttons[0].dataset.t;
+if(buttons.length&&!buttons.some(b=>b.dataset.t===st.tab)){
+  // Old t0, t1, ... links counted Markdown tabs only, even with Compare first.
+  const legacy=buttons.filter(b=>b.dataset.t!=='cmp').find((_,i)=>st.tab==='t'+i);
+  st.tab=(legacy||buttons[0]).dataset.t;
+}
 buttons.forEach(b=>{b.classList.toggle('on',b.dataset.t===st.tab);b.onclick=()=>{st.tab=b.dataset.t;tabs();save()}});document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id===st.tab))}
 function rng(seed){let x=seed>>>0||1;return()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return(x>>>0)/4294967296}}
 function hashStr(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h}
@@ -358,7 +368,7 @@ const cmp=document.getElementById('cmp');if(cmp){cmp.querySelector('[data-blind]
 cmp.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{st.zoom=Math.max(.25,Math.min(8,+(st.zoom*(+b.dataset.z)).toFixed(3)));renderCompare();save()});
 cmp.querySelector('[data-export]').onclick=exportVotes}
 document.querySelector('[data-theme-toggle]').onclick=()=>{const r=document.documentElement;const dark=r.dataset.theme?r.dataset.theme==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=dark?'light':'dark'};
-window.addEventListener('hashchange',()=>{Object.assign(st,parseHash());tabs();renderCompare()});
+window.addEventListener('hashchange',()=>{st=readState();tabs();renderCompare()});
 tabs();renderCompare();
 """
 
@@ -409,13 +419,12 @@ def read_report_data(rdir: pathlib.Path) -> dict:
 
 def build(rdir: pathlib.Path, title: str | None, copy: bool, *, data: dict | None = None) -> pathlib.Path:
     tabs, bodies = [], []
-    for name, rel in MD_FILES:
+    for tid, name, rel in MD_FILES:
         p = rdir / rel
         if not p.exists():
             continue
         markdown = p.read_text(encoding="utf-8-sig")
         if markdown.strip():
-            tid = f"t{len(tabs)}"
             tabs.append((tid, name))
             link_dir = rel.rpartition("/")[0]
             bodies.append(f'<section class="tab" id="{tid}">{md_to_html(markdown, link_dir)}</section>')

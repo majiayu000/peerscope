@@ -32,11 +32,15 @@ tests/                     脚本单测
 
 ## 安装
 
+先初始化 Claude Code 或 Codex，再选一个准备长期保留源码的位置。首次安装：
+
 ```bash
-./install.sh
+git clone https://github.com/majiayu000/peerscope.git &&
+  cd peerscope &&
+  ./install.sh
 ```
 
-先初始化 Claude Code 或 Codex。脚本只在已有的 `~/.claude` 或 `~/.codex` 下安装，按需创建 `skills/` 并链接本仓库的 skill；不会创建另一套运行时的配置目录。
+已有仓库就从仓库根目录运行 `./install.sh`。脚本只在已有的 `~/.claude` 或 `~/.codex` 下安装，按需创建 `skills/` 并链接本仓库的 skill。安装后请保留仓库；如果移动了仓库，从新位置再运行一次 `./install.sh`，更新符号链接。
 
 ## Eval（`claude plugin eval`）
 

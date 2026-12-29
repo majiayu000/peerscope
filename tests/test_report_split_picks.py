@@ -20,6 +20,9 @@ def test_split_picks_survive_sparse_samples_and_stale_links(tmp_path):
     samples = [{"id": "full", "input": source, "variants": [
         {"name": name, "src": f"{name}.png"} for name in ("Alpha", "Beta")
     ]}, {"id": "sparse", "input": source}]
+    samples.append({**samples[0], "id": "s02"})
+    guide = (SCRIPT.parents[1] / "examples/quality-compare-page.md").read_text(encoding="utf-8")
+    [guide_hash] = re.findall(r"`report\.html(#[^`]+)`", guide)
     (tmp_path / "report.json").write_text(json.dumps({"samples": samples}), encoding="utf-8")
     subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], check=True)
     page = (tmp_path / "report.html").read_text(encoding="utf-8")
@@ -49,9 +52,13 @@ return {
         assert.deepEqual([src('top'),src('base')],names.map(name=>name+'.png'),'media must match both menus');
         return names;
     },
-    get hash(){return location.hash}
+    get hash(){return location.hash},
+    get id(){return st.s}
 };
 }
+const example=openReport(guideHash);
+assert.equal(example.id,'s02');
+assert.deepEqual(example.selected(),['Alpha','Beta']);
 const viewer=openReport();
 assert.deepEqual(viewer.selected(),['Input','Alpha']);
 viewer.sample('sparse');
@@ -69,5 +76,5 @@ for(const hash of ['#a=-1&b=1.5','#a=oops&b=99']){
     assert.deepEqual(openReport(hash).selected(),['Input','Alpha'],'invalid picks use side-specific defaults');
 }
 """
-    subprocess.run(["node", "-"], input=f"const raw={json.dumps(data)};\n" + pre + script + post,
+    subprocess.run(["node", "-"], input=f"const raw={json.dumps(data)},guideHash={json.dumps(guide_hash)};\n" + pre + script + post,
                    text=True, check=True)

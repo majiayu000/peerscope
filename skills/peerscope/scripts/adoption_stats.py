@@ -14,7 +14,8 @@ Prints JSON Lines: {kind,name,metric,value,window,source_url,fetched_at,caveat}.
 With --snapshot DIR, appends to DIR/<kind>_<name>.jsonl and also emits
 `<metric>_delta` / `<metric>_per_day` rows versus the previous snapshot.
 Derived rows retain the measured window in source_window; window describes the comparison interval.
-A failing source emits one {"metric":"error",...} row and the run continues.
+A failing source or one that returns no measurements emits one
+{"metric":"error",...} row and the run continues; no data is distinct from a measured zero.
 """
 import argparse
 import datetime as dt
@@ -313,6 +314,8 @@ def main() -> int:
             continue
         try:
             rows = KINDS[kind](name)
+            if not rows:
+                raise ValueError("source returned no measurements")
         except Exception as e:  # report and continue with other targets
             rows = [row(kind, name, "error", f"{type(e).__name__}: {e}", "-", "")]
             failed += 1

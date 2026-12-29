@@ -264,3 +264,70 @@ def test_eval_run_path_that_is_a_file_reports_input_error(tmp_path):
     assert result.stderr.strip() == "blind-key.json: evaluation input parent is not a directory"
     assert not result.stdout
     assert path.read_text(encoding="utf-8") == "previous"
+
+
+@pytest.mark.parametrize("encoding", ["ascii:strict", "cp1252:strict"])
+def test_eval_stdout_is_utf8_markdown(tmp_path, encoding):
+    key = {"demo": {"with": "X", "without": "Y"}}
+    grader = "`café|星`"
+    x = {"grades": {grader: {"pass": True}}, "useful": 4}
+    y = {"grades": {grader: {"pass": False}}, "useful": 3}
+    (tmp_path / "blind-key.json").write_text(json.dumps(key), encoding="utf-8")
+    (tmp_path / "grade-demo.json").write_text(
+        json.dumps({"X": x, "Y": y}), encoding="utf-8"
+    )
+    args = [sys.executable, str(SCRIPT), str(tmp_path)]
+    env = dict(os.environ, LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+    control = subprocess.run(args, env=dict(env, PYTHONIOENCODING="utf-8"),
+                             capture_output=True)
+    assert control.returncode == 0, control.stderr
+    expected_summary = (tmp_path / "summary.json").read_bytes()
+    result = subprocess.run(args, env=dict(env, PYTHONIOENCODING=encoding),
+                            capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == control.stdout
+    assert result.stdout.decode("utf-8").splitlines()[2:4] == [
+        "| demo | with | 1/1 | 4 | — |",
+        r"| demo | without | 0/1 | 3 | `café\|星` |",
+    ]
+    assert (tmp_path / "summary.json").read_bytes() == expected_summary
+    summary = json.loads(expected_summary)
+    assert summary["totals"] == {"with": [1, 1, 4, 1], "without": [0, 1, 3, 1]}
+    assert summary["rows"][1][-1] == grader
+
+
+@pytest.mark.parametrize("signed", [
+    ("blind-key.json",), ("grade-demo.json",), ("blind-key.json", "grade-demo.json"),
+])
+def test_optional_utf8_signature_preserves_markdown_and_summary(tmp_path, signed):
+    labels = {"with": "Y", "without": "X"}
+    x = {"grades": {"résumé": {"pass": False}}, "useful": 2}
+    y = {"grades": {"résumé": {"pass": True}}, "useful": 4}
+    baseline = run_eval(tmp_path, labels, x, y)
+    assert baseline.returncode == 0, baseline.stderr
+    summary = tmp_path / "summary.json"
+    expected = summary.read_bytes()
+    summary.unlink()
+    for name in signed:
+        path = tmp_path / name
+        path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == baseline.stdout
+    assert summary.read_bytes() == expected
+
+
+@pytest.mark.parametrize("name", ["", "  ", "\t", "\u3000"])
+def test_unpinned_blank_grader_cannot_change_denominator(tmp_path, name):
+    labels = {"with": "X", "without": "Y"}
+    x = {"grades": {"cited": {"pass": False}, name: {"pass": True}}, "useful": 3}
+    y = {"grades": {"cited": {"pass": True}, name: {"pass": False}}, "useful": 4}
+    summary = tmp_path / "summary.json"
+    summary.write_text("previous", encoding="utf-8")
+    result = run_eval(tmp_path, labels, x, y)
+    assert result.returncode == 1
+    assert result.stderr.strip() == "demo: X grader IDs must not be blank"
+    assert not result.stdout
+    assert summary.read_text(encoding="utf-8") == "previous"

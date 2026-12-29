@@ -6,6 +6,8 @@ Usage: issue_stats.py <owner/repo> [--days 180] [--limit 1000]
 Prints JSON: open/closed counts, median first-response hours from another identified account (sampled),
 median time-to-close days, stale share (open & no update in 90d),
 bug/feature label share, and top-reacted open issues (pain candidates).
+The truncated flag signals possible omissions when either the requested limit or
+GitHub search's 1,000-result cap is reached; it does not measure the exact total.
 """
 import argparse
 import datetime as dt
@@ -15,10 +17,14 @@ import subprocess
 import sys
 
 
+# The source uses GitHub issue search; a single query exposes at most 1,000 rows.
+SEARCH_RESULT_CAP = 1000
+
+
 def gh(args):
-    out = subprocess.run(["gh", *args], capture_output=True, text=True)
+    out = subprocess.run(["gh", *args], capture_output=True)
     if out.returncode != 0:
-        raise SystemExit(out.stderr.strip() or f"gh {' '.join(args)} failed")
+        raise SystemExit(out.stderr.decode("utf-8", errors="replace").strip() or f"gh {' '.join(args)} failed")
     return json.loads(out.stdout or "null")
 
 
@@ -43,7 +49,8 @@ def main() -> int:
     fields = "number,title,author,state,createdAt,closedAt,updatedAt,labels,reactionGroups,url"
     if a.sample_comments:
         fields += ",comments"
-    issues = gh(["issue", "list", "-R", a.repo, "--state", "all", "--limit", str(a.limit),
+    source_limit = min(a.limit, SEARCH_RESULT_CAP)
+    issues = gh(["issue", "list", "-R", a.repo, "--state", "all", "--limit", str(source_limit),
                  "--search", f"created:>={since}", "--json", fields])
 
     closed = [i for i in issues if i["state"] == "CLOSED" and i.get("closedAt")]
@@ -75,7 +82,8 @@ def main() -> int:
         "repo": a.repo,
         "window_days": a.days,
         "fetched": len(issues),
-        "truncated": len(issues) >= a.limit,
+        # Conservative cap signal: equality cannot prove another match exists.
+        "truncated": len(issues) >= source_limit,
         "open": len(open_),
         "closed": len(closed),
         "median_days_to_close": round(statistics.median(ttc), 1) if ttc else None,
@@ -88,7 +96,11 @@ def main() -> int:
         "collected_at": now.isoformat(timespec="seconds"),
         "evidence_level": "E3",
     }
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    try:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    except UnicodeEncodeError:
+        # JSON escapes preserve every code point even on narrow output streams.
+        print(json.dumps(result, indent=2))
     return 0
 
 

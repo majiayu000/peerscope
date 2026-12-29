@@ -2,7 +2,7 @@
 import importlib.util
 import json
 import sys
-import tracemalloc
+import weakref
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/peerscope/scripts/issue_stats.py"
@@ -24,7 +24,6 @@ def test_first_response_streams_qualifying_timestamps(monkeypatch, capsys):
             "comments": comments,
         }
 
-    # Fixtures are allocated before tracing: measure only the actual aggregation.
     issues = [
         issue(1, [comment("reader", "2026-01-01T09:00:00Z")] * 8192 + [
             comment("AUTHOR", "2026-01-01T00:01:00Z"),
@@ -38,15 +37,29 @@ def test_first_response_streams_qualifying_timestamps(monkeypatch, capsys):
     ]
     monkeypatch.setattr(mod, "gh", lambda args: issues)
     monkeypatch.setattr(sys, "argv", [str(SCRIPT), "example/repo"])
-    tracemalloc.start()
-    try:
-        assert mod.main() == 0
-        _, peak = tracemalloc.get_traced_memory()
-    finally:
-        tracemalloc.stop()
+    # Count live parsed timestamps, not allocations by the interpreter or other tests.
+    class TrackedStamp(mod.dt.datetime):
+        pass
+
+    parse = mod.ts
+    live = weakref.WeakValueDictionary()
+    peak = 0
+
+    def tracked_ts(raw):
+        nonlocal peak
+        value = parse(raw)
+        if value is None:
+            return None
+        stamp = TrackedStamp.fromisoformat(value.isoformat())
+        live[id(stamp)] = stamp
+        peak = max(peak, len(live))
+        return stamp
+
+    monkeypatch.setattr(mod, "ts", tracked_ts)
+    assert mod.main() == 0
     stats = json.loads(capsys.readouterr().out)
     assert stats["fetched"] == 4
     assert stats["first_response_sample_size"] == 2
     assert stats["median_hours_first_response_sampled"] == 4.0
-    print(f"first-response aggregation peak bytes: {peak}")
-    assert peak < 200_000
+    # Streaming keeps only a handful, even across 8,192 qualifying replies.
+    assert 0 < peak < 8, f"{peak} parsed timestamps live at once"

@@ -6,7 +6,7 @@
 |---|---|
 | Claude Code | 在**同一条消息**里发出多个 Agent 调用（general-purpose；只读的 lane 可以用 Explore） |
 | Codex | 用 `threads` skill 的 research_spec lane；lane-map 写清写入范围和停止条件 |
-| 两边都可选 | 有 `multi-ai-research` 时用它，加 Grok、Gemini、ChatGPT 的外部视角（按 E1 处理） |
+| 两边都可选 | 仅在用户同意使用指定外部服务后，用 `multi-ai-research` 向该服务提交下述简报（按 E1 处理） |
 
 lane 之间不共享结论草稿，各自独立取证；主线程负责交叉复核。
 
@@ -23,7 +23,7 @@ lane 之间不共享结论草稿，各自独立取证；主线程负责交叉复
 维度：<从 dimensions.md 挑出的项>
 取证要求：
   - 每条事实带 URL 和访问日期；源码引用写 repo@commit:path:line。
-  - 对外请求不带用户的邮箱、用户名或账号（包括 User-Agent）；需要 UA 时用 `peerscope-adoption/0.1`。
+  - 发给外部模型前，单独写一份仅含公开事实、公开链接和待质询问题的简报。不要沿用内部 lane 的上下文、整份草稿或附件；需要非公开材料时，先让用户确认具体服务、用途和确切摘录，只发送批准的部分。未经确认就留在内部审查。对外请求不带用户的邮箱、用户名或账号（包括 User-Agent）；需要 UA 时用 `peerscope-adoption/0.1`。
   - 标证据等级 E0–E5（见 evidence.md），搜不到就写“搜不到”，并区分“未公开”和“不存在”。
   - 至少做一次反向检索（缺点、不支持、alternative to）。
 产出：
@@ -52,7 +52,7 @@ standard 档在任何阶段都不开 lane，由主线程完成；出现明确的
 - 每类 eval 一条 lane：`eval-exp`、`eval-perf`、`eval-quality`。性能 lane 由协调者**串行**执行，避免并发测量互相干扰。
 - `market`：采用度、评价站、VoC、存续、合规（stage-2）。
 - `growth-<name>` / `growth-self`：叠加增长视角时开（stage-g-growth）。
-- 可选 `second-opinion`：把草稿交给 Grok 或 Gemini 做反向质询，单独列出哪些意见采纳、哪些不采纳，并说明理由。
+- 可选 `second-opinion`：按上述外发边界，把简报交给用户同意的 Grok 或 Gemini 做反向质询。未同意外发就跳过该 lane，不影响内部审查。单独列出哪些意见采纳、哪些不采纳，并说明理由。
 
 **阶段 3**
 

@@ -53,7 +53,12 @@ JARGON = re.compile(
 )
 EVIDENCE_CODE = re.compile(r"(?<![A-Za-z0-9])[ED][0-5](?![0-9A-Za-z])")
 LEGEND = re.compile(r"图例|证据等级[:：]")
-MD_LINK = re.compile(r"\[[^\]]*\]\([^)]*\)")
+MD_LINK = re.compile(r"\[[^\]]*\]\(([^)]*)\)")
+# Match local destinations only at the start; public URLs may contain identical path components.
+WORKSPACE_LINK_TARGET = re.compile(
+    rf"(?i:file:)|{LOCAL_PATH.pattern}|{DRIVE_PATH.pattern}|"
+    r"(?:\.\.?/)*(?:evidence|reviews|rounds|eval|competitors)/"
+)
 INLINE_CODE = re.compile(r"`[^`]*`")
 # Mask whole HTTP destinations before MD_LINK can truncate them at an inner ')'.
 DRIVE_IGNORED = re.compile(
@@ -80,7 +85,10 @@ def scan_line(line: str, has_legend: bool = True) -> list[str]:
     if ("/Users/" in line or LOCAL_PATH.search(prose)
             or DRIVE_PATH.search(DRIVE_IGNORED.sub(" ", line))):
         hits.append("forwardable: 本机路径")
-    if UNREACHABLE.search(unlinked):
+    if UNREACHABLE.search(unlinked) or ("](" in line and any(
+        WORKSPACE_LINK_TARGET.match(m[1].lstrip(" \t").removeprefix("<"))
+        for m in MD_LINK.finditer(INLINE_CODE.sub(" ", line))
+    )):
         hits.append("forwardable: 指向读者拿不到的文件")
     if BARE_SRC.search(unlinked):
         hits.append("forwardable: 源码引用没有链接（用 github.com/<o>/<r>/blob/<sha>/<path>#L<n>）")

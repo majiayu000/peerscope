@@ -10,7 +10,7 @@ Two groups:
 Every case asks for the full deliverable to be copied into ./REPORT.md so llm graders
 can read the same file in both arms.
 """
-import pathlib, textwrap, shutil
+import pathlib, textwrap, shutil, sys
 
 ROOT = pathlib.Path(__file__).parent / "cases"
 TOOLS = "[Bash, Read, Write, Edit, Glob, Grep, WebSearch, WebFetch, Skill]"
@@ -145,4 +145,6 @@ def main():
     print(f"{len(CASES)} cases -> {ROOT}")
 
 if __name__ == "__main__":
+    # A checkout path can contain characters the terminal cannot display.
+    sys.stdout.reconfigure(errors="backslashreplace")
     main()

@@ -1,6 +1,6 @@
 # 复用的 skill 与降级方案
 
-peerscope 只负责编排，下表里的 skill 存在就调用，不存在就按“降级”一列自己做。运行时先用 `ls ~/.claude/skills ~/.codex/skills ~/.agents/skills 2>/dev/null` 确认哪些可用，再把结果写进 `state.json.available_skills`。
+peerscope 只负责编排，下表里的 skill 存在就调用，不存在就按“降级”一列自己做。运行时先用 `for dir in ~/.claude/skills ~/.codex/skills ~/.agents/skills; do [ -d "$dir" ] || continue; ls -1 "$dir" || exit 1; done` 确认哪些可用，再把结果写进 `state.json.available_skills`。
 
 | 用途 | skill | 在 peerscope 里的位置 | 降级 |
 |---|---|---|---|

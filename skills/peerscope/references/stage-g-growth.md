@@ -15,7 +15,7 @@
 
 **G2 建事件时间线**。每个事件都要带 URL、时间戳和互动数：
 - HN：`https://hn.algolia.com/api/v1/search?query=<name>&tags=story`；只看 Show HN 加 `tags=show_hn`；按时间排序用 `search_by_date`。
-- Release：`gh api repos/<o>/<r>/releases`。
+- GitHub Release：`gh api --paginate 'repos/<o>/<r>/releases?per_page=100' --jq '.[] | select(.draft == false and .published_at != null) | [.published_at, .tag_name, .html_url, (.reactions.total_count // "NA")] | @tsv'`（把 <o>/<r> 换成仓库名）。按发布时间截取本轮窗口；互动数缺失记 NA。分页中断就标记覆盖不全，不能断言此前没有发布。
 - 官网改版：`https://web.archive.org/cdx/search/cdx?url=<domain>/pricing&output=json&from=2025&collapse=timestamp:6`，再抓对应快照做 diff。
 - 其他平台：只记首发帖、互动最高的 3 条和 KOL 帖。查询方式见 [voc-sources.md](voc-sources.md)。
 

@@ -5,7 +5,7 @@ Usage: aggregate.py <run_dir>
 <run_dir> holds blind-key.json ({case: {"with": "X"|"Y", "without": ...}}) and
 grade-<case>.json (judge output: {"X": {"grades": {id: {"pass": bool}}, "useful": n}, "Y": ...}).
 A case's optional `graders` list pins the expected IDs before judging.
-Prints a markdown table and writes summary.json. Counts come from the files, never by hand.
+Prints a UTF-8 Markdown table and writes summary.json. Counts come from the files, never by hand.
 """
 import json, pathlib, re, sys
 
@@ -36,6 +36,8 @@ def checked_pair(case, labels, grades):
         if not isinstance(marks, dict) or not marks:
             sys.exit(f"{case}: expected nonempty grades for {label}")
         for name, mark in marks.items():
+            if not name.strip():
+                sys.exit(f"{case}: {label} grader IDs must not be blank")
             if not isinstance(mark, dict) or not isinstance(mark.get("pass"), bool):
                 sys.exit(f"{case}: {label} grader {name} needs a boolean pass")
         useful = result.get("useful")
@@ -73,7 +75,7 @@ def read_eval_json(path):
             sys.exit(f"{path.name}: evaluation input parent is not a directory")
         if path.is_dir():
             sys.exit(f"{path.name}: expected an evaluation file, got a directory")
-        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+        return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_object)
     except IsADirectoryError:
         sys.exit(f"{path.name}: expected an evaluation file, got a directory")
     except NotADirectoryError:
@@ -110,4 +112,6 @@ def main(run):
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         print(__doc__); sys.exit(2)
+    # Markdown output is a UTF-8 document, regardless of the console locale.
+    sys.stdout.reconfigure(encoding="utf-8")
     main(sys.argv[1])

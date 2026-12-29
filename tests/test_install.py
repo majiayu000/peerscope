@@ -45,3 +45,39 @@ def test_existing_skill_is_preserved_while_other_host_installs(tmp_path):
     assert marker.read_text(encoding="utf-8") == "user copy"
     assert not existing.is_symlink()
     assert (tmp_path / ".codex" / "skills" / "peerscope").samefile(SKILL)
+
+
+@pytest.mark.parametrize("relative_chain", [False, True])
+def test_installer_follows_its_own_symlink(tmp_path, relative_chain):
+    host = tmp_path / ".claude"
+    host.mkdir()
+    bindir = tmp_path / "my bin"
+    bindir.mkdir()
+    entry = bindir / "install-peer"
+    if relative_chain:
+        nested = bindir / "links"
+        nested.mkdir()
+        (nested / "run").symlink_to(os.path.relpath(ROOT / "install.sh", nested))
+        entry.symlink_to("links/run")
+    else:
+        entry.symlink_to(ROOT / "install.sh")
+    result = subprocess.run([str(entry)], env={**os.environ, "HOME": str(tmp_path)},
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert (host / "skills" / "peerscope" / "SKILL.md").samefile(SKILL / "SKILL.md")
+
+
+def test_incomplete_checkout_preserves_working_link(tmp_path):
+    checkout = tmp_path / "incomplete"
+    checkout.mkdir()
+    script = checkout / "install.sh"
+    script.write_bytes((ROOT / "install.sh").read_bytes())
+    script.chmod(0o755)
+    link = tmp_path / ".codex" / "skills" / "peerscope"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(SKILL, target_is_directory=True)
+    result = subprocess.run([str(script)], env={**os.environ, "HOME": str(tmp_path)},
+                            capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "SKILL.md" in result.stderr
+    assert link.samefile(SKILL)
