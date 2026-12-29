@@ -15,7 +15,7 @@
   - OS：macOS / Windows / 主流 Linux 发行版；移动端 iOS / Android 的 N 和 N-1
   - 协议 / 格式版本：API 版本、文件格式版本、协议层（例如 MCP 的 stdio / SSE / streamable-http）
 - **代表性任务**：每个格子跑同一个“最小可用流程”（装上 → 完成一次核心操作），不是只看“能连上”。
-- **判定档**：`pass`（核心流程全过）/ `partial`（能用但有缺陷：降级、需 workaround、次要功能缺失）/ `fail`（核心流程走不通）/ `n/a`（该组合不适用）。partial 必须写清缺什么。
+- **判定档**：`pass`（核心流程全过）/ `partial`（能用但有缺陷：降级、需 workaround、次要功能缺失）/ `fail`（核心流程走不通）/ `n/a`（该组合不适用）/ `untested`（适用，但尚无实测结果）。partial 或 untested 要写清缺什么。
 
 ## 2. 取证
 
@@ -27,18 +27,18 @@
 | IDE / agent 宿主 | 在真实宿主里装插件/连接，跑一次真实任务 |
 | MCP / 协议 | 用 MCP Inspector 的 CLI 模式对每种 transport 跑 `tools/list` + 一次 `tools/call` [S21] |
 
-每格记 `eval/compat/raw/<product>/<axis-combo>.json`：`{product, version, client, client_version, os, result:"pass|partial|fail|n/a", missing:"", workaround:"", evidence:"screenshot/log path", tested_at}`。
+每格记 `eval/compat/raw/<product>/<axis-combo>.json`：`{product, version, client, client_version, os, result:"pass|partial|fail|n/a|untested", missing:"", workaround:"", evidence:"screenshot/log path", tested_at}`。
 
 ## 3. 报告
 
-- 主矩阵：产品为列，客户端组合为行，单元格填 pass/partial/fail 色块，partial/fail 悬浮显示原因。
-- 判定：同一格我方 pass 而竞品 partial/fail → `优势`；覆盖面更广（支持的 pass 组合更多）也是优势，但要标注“广度”而非“单格质量”。
+- 主矩阵：产品为列，客户端组合为行，每格保留原状态，未测和不适用分开显示；partial/fail 说明原因。
+- 判定：同一格我方 pass 而竞品 partial/fail → `优势`；比较支持广度时，只在双方都适用且已实测的同一组组合内计数。单边未测的格子只说明覆盖缺口，不能判为产品优势。
 - 证据等级：实测 E4；仅文档声明的组合标 E2 且单独成表，不与实测混排。
-- 写覆盖率：矩阵共 N 格，实测 M 格，推断/未测 N−M 格。
+- 写覆盖率：N 为适用格数（排除 n/a），M 为实测格数（pass、partial、fail）。报告 M/N、未测 N−M 和 n/a 格数；N=0 时不报百分比。
 
 ## 4. 做不到时
 
-- 拿不到某设备/某 OS：标“未测”，不写 pass 也不写 fail；区分“未测”和“不支持”。
+- 拿不到某设备/某 OS：记 `untested` 并写原因，不写 pass、fail 或 n/a；区分“未测”和“不支持”。
 - 闭源无对应客户端：只能按文档 E2，标清楚。
 
 > [S#] 来源见 [sources.md](sources.md)。
