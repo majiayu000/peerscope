@@ -87,3 +87,44 @@ def test_first_response_ignores_undated_comments(tmp_path, monkeypatch):
     assert stats["fetched"] == stats["open"] == 2
     assert stats["first_response_sample_size"] == 1
     assert stats["median_hours_first_response_sampled"] == 8.0
+
+
+@pytest.mark.parametrize("limit,available,expected_rows,expected_truncated", [
+    (3, 0, 0, False),
+    (3, 2, 2, False),
+    (3, 3, 3, True),
+    (3, 4, 3, True),
+    (1000, 1000, 1000, True),
+    (1500, 999, 999, False),
+    (1500, 1000, 1000, True),
+    (1500, 1600, 1000, True),
+])
+def test_issue_search_cap_marks_possible_omissions(monkeypatch, capsys, limit,
+                                                 available, expected_rows,
+                                                 expected_truncated):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("issue_stats_cap", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    requested = []
+    issue = {
+        "number": 1, "title": "sample", "state": "OPEN",
+        "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
+        "url": "https://example.invalid/1",
+    }
+
+    def fake_gh(args):
+        requested.append(int(args[args.index("--limit") + 1]))
+        return [dict(issue, number=n) for n in range(min(available, requested[-1], 1000))]
+
+    monkeypatch.setattr(mod, "gh", fake_gh)
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "example/repo", "--limit",
+                                     str(limit), "--sample-comments", "0"])
+    assert mod.main() == 0
+    stats = json.loads(capsys.readouterr().out)
+    assert stats["fetched"] == expected_rows
+    assert stats["open"] == expected_rows
+    assert stats["truncated"] is expected_truncated
+    assert requested == [min(limit, 1000)]
