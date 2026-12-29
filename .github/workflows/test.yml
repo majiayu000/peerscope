@@ -21,4 +21,4 @@ jobs:
       - name: unit tests
         run: python -m pytest -q tests
       - name: JSON files are valid
-        run: python -c "import json,glob;[json.load(open(p, encoding='utf-8')) for p in glob.glob('**/*.json', recursive=True)];print('ok')"
+        run: python -c "import json,glob;[json.load(open(p, encoding='utf-8')) for p in ['.claude-plugin/plugin.json', *glob.glob('**/*.json', recursive=True)]];print('ok')"
