@@ -294,3 +294,26 @@ def test_eval_stdout_is_utf8_markdown(tmp_path, encoding):
     summary = json.loads(expected_summary)
     assert summary["totals"] == {"with": [1, 1, 4, 1], "without": [0, 1, 3, 1]}
     assert summary["rows"][1][-1] == grader
+
+
+@pytest.mark.parametrize("signed", [
+    ("blind-key.json",), ("grade-demo.json",), ("blind-key.json", "grade-demo.json"),
+])
+def test_optional_utf8_signature_preserves_markdown_and_summary(tmp_path, signed):
+    labels = {"with": "Y", "without": "X"}
+    x = {"grades": {"résumé": {"pass": False}}, "useful": 2}
+    y = {"grades": {"résumé": {"pass": True}}, "useful": 4}
+    baseline = run_eval(tmp_path, labels, x, y)
+    assert baseline.returncode == 0, baseline.stderr
+    summary = tmp_path / "summary.json"
+    expected = summary.read_bytes()
+    summary.unlink()
+    for name in signed:
+        path = tmp_path / name
+        path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == baseline.stdout
+    assert summary.read_bytes() == expected
