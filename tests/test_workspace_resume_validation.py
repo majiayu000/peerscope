@@ -33,6 +33,9 @@ VALID = {"name": "demo", "premise": {"confirmed": True, "confirmed_by": "user"},
     (json.dumps(VALID | {"tiers": []}).encode(), "tiers"),
     (json.dumps(VALID | {"tiers": {"20261225-s2": "unknown"}}).encode(), "tier"),
     (json.dumps({"name": "incomplete"}).encode(), "premise"),
+    *((b'{"rounds":[],"premise":{},"peers":[],"metadata":{"samples":[' + token + b']}}',
+       "non-finite or out-of-range number")
+      for token in (b"NaN", b"Infinity", b"-Infinity", b"1e400", b"-1e400")),
 ])
 def test_invalid_saved_state_fails_before_writing_round(tmp_path, contents, message):
     state = tmp_path / "state.json"
@@ -48,7 +51,7 @@ def test_invalid_saved_state_fails_before_writing_round(tmp_path, contents, mess
 
 def test_resume_old_state_without_tiers_preserves_other_data(tmp_path):
     state = tmp_path / "state.json"
-    original = VALID | {"custom": {"preserve": True, "name": "separate scope"}}
+    original = VALID | {"custom": {"preserve": True, "name": "separate scope", "samples": [1.5, 1e300, "NaN"]}}
     state.write_text(json.dumps(original), encoding="utf-8")
     result = invoke(tmp_path)
     assert result.returncode == 0, result.stderr

@@ -15,6 +15,7 @@ for the same round, or standard for a new round.
 import argparse
 import datetime as dt
 import json
+import math
 import os
 import pathlib
 import shutil
@@ -38,6 +39,14 @@ PREMISE_TEMPLATE = {
 
 class DuplicateStateKey(ValueError):
     pass
+
+
+def finite_state_number(token):
+    # Reject nonstandard constants and exponents that float() would turn into infinity.
+    value = float(token)
+    if not math.isfinite(value):
+        raise OverflowError("non-finite or out-of-range number in saved state")
+    return value
 
 
 def unique_state_object(pairs):
@@ -86,8 +95,9 @@ def main() -> int:
         # Resume must not seed files or rewrite an unreadable/malformed state.
         try:
             state = json.loads(state_path.read_text(encoding="utf-8"),
-                               object_pairs_hook=unique_state_object)
-        except DuplicateStateKey as exc:
+                               object_pairs_hook=unique_state_object,
+                               parse_float=finite_state_number, parse_constant=finite_state_number)
+        except (DuplicateStateKey, OverflowError) as exc:
             print(f"{state_path}: {exc}", file=sys.stderr)
             return 1
         except json.JSONDecodeError as exc:
