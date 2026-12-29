@@ -81,3 +81,35 @@ def test_incomplete_checkout_preserves_working_link(tmp_path):
     assert result.returncode != 0
     assert "SKILL.md" in result.stderr
     assert link.samefile(SKILL)
+
+
+@pytest.mark.parametrize("kind,other,success", [
+    ("file", False, False), ("empty-dir", False, False),
+    ("manual-copy", False, True), ("file", True, True),
+])
+def test_existing_entry_only_counts_when_a_host_can_load_the_skill(tmp_path, kind, other, success):
+    existing = tmp_path / ".claude" / "skills" / "peerscope"
+    existing.parent.mkdir(parents=True)
+    if kind == "file":
+        existing.write_text("keep", encoding="utf-8")
+    else:
+        existing.mkdir()
+        if kind == "manual-copy":
+            (existing / "SKILL.md").write_text("user copy", encoding="utf-8")
+    if other:
+        (tmp_path / ".codex").mkdir()
+
+    result = install(tmp_path)
+
+    assert result.returncode == (0 if success else 1), result.stderr
+    assert not existing.is_symlink()
+    if kind == "file":
+        assert existing.read_text(encoding="utf-8") == "keep"
+    elif kind == "empty-dir":
+        assert list(existing.iterdir()) == []
+    else:
+        assert (existing / "SKILL.md").read_text(encoding="utf-8") == "user copy"
+    if other:
+        assert (tmp_path / ".codex" / "skills" / "peerscope").samefile(SKILL)
+    if not success:
+        assert "conflicting entry" in result.stderr
