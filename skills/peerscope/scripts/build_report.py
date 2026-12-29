@@ -56,11 +56,29 @@ def inline(s: str, link_dir: str = "") -> str:
         prefix += "C"
     spans = []
 
-    def keep(match):
-        spans.append(match[1])
-        return f"{prefix}{len(spans) - 1};"
-
-    s = re.sub(r"`([^`]+)`", keep, s)
+    # Match whole backtick runs of equal length. Shorter or longer runs
+    # inside a matched span are literal code, as are unmatched openers.
+    runs = list(re.finditer(r"`+", s))
+    next_run, closing = {}, {}
+    for i in range(len(runs) - 1, -1, -1):
+        size = runs[i].end() - runs[i].start()
+        if size in next_run:
+            closing[i] = next_run[size]
+        next_run[size] = i
+    pieces, start, i = [], 0, 0
+    while i < len(runs):
+        if (end := closing.get(i)) is None:
+            i += 1
+            continue
+        code = s[runs[i].end():runs[end].start()]
+        # Markdown permits padding one space at either end around a literal backtick.
+        if code.startswith(" ") and code.endswith(" ") and code.strip(" "):
+            code = code[1:-1]
+        pieces.extend((s[start:runs[i].start()], f"{prefix}{len(spans)};"))
+        spans.append(code)
+        start, i = runs[end].end(), end + 1
+    pieces.append(s[start:])
+    s = "".join(pieces)
     urls = []
 
     # Scan balanced parentheses in a literal citation destination rather
