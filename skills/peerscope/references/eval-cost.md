@@ -21,7 +21,7 @@
 
 | 计费方式 | 实测什么 | 怎么测 |
 |---|---|---|
-| 按 token（LLM API） | input / cached-input / output / reasoning token | 读 API 响应里的 `usage` 字段逐条落盘；不同家 tokenizer 不同，同一段文本 token 数不同，**必须用各家自己报的数**计费，另用统一 tokenizer（如 o200k_base）算一份“标准化 token”只用于比较效率 [S1] |
+| 按 token（LLM API） | 供应商原始 `usage` 和计费分项 | 逐次保留原字段，按该端点的定义拆成互不重叠的计费项（见 §3）；统一 tokenizer 的计数只用于比较效率，不参与计费 |
 | 按秒 / 按分钟（视频、音频、GPU 推理） | 计费时长（含排队？含冷启动？） | 读账单明细或 API 返回的 billed_duration；与墙钟时间分开记录 |
 | 按次（per call / per generation） | 成功次数、失败次数、重试次数 | 客户端计数；失败是否计费查条款并实测 |
 | 按席位 / 订阅 | 单席位能完成的单位任务上限（配额、限速） | 在配额内跑满，记录被限速的时间点 |
@@ -33,7 +33,8 @@
 ```json
 {"product":"", "version":"", "plan":"", "task_id":"", "tier":"", "round":1,
  "success":true, "retries":0,
- "usage":{"input_tokens":0,"cached_tokens":0,"output_tokens":0,"reasoning_tokens":0,
+ "provider_usage":{},
+ "usage":{"uncached_input_tokens":0,"cache_read_tokens":0,"cache_write_tokens_by_ttl":{},"output_tokens":0,
           "billed_seconds":0,"calls":1,"credits":0,"gpu_seconds":0,"cpu_seconds":0},
  "unit_prices_ref":"evidence/pricing/<product>-<date>.png",
  "cost_usd":0.0, "wall_ms":0, "started_at":""}
@@ -43,7 +44,20 @@
 
 统一换算成 **“每个成功单位任务的美元成本”**（`$ / successful unit`），这是主表唯一的比较列。
 
-1. **单次成本** = Σ(各计费项用量 × 单价)。token 价分 input/cached/output 分别乘，不用“混合价”；混合价（例如 Artificial Analysis 的 7:2:1 cache-hit:input:output 混合）只适合做市场概览，不适合做我方任务 [S1]。
+1. **单次成本** = Σ(互不重叠的计费项用量 × 对应单价)。按每百万 token 报价时再除以 1,000,000；混合价只用于市场概览。保留原始 usage，并记录供应商、端点和计费版本。缺少会影响金额的分项时，标“不可精算”，不要补零。
+   - [OpenAI 的 usage](https://developers.openai.com/api/docs/guides/agents-api/observability)：cached 已含在 input；若只有普通输入、缓存读取和输出三档，普通输入 = input − cached，输出按 output 计一次（reasoning 已含在内）。如另收缓存写入费且没有相应明细，仅凭这些字段不能精算。
+   - [Anthropic 的 usage](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)：input_tokens 已是普通输入，不再减 cache_read；缓存读取、写入分别计价。写入按 TTL 分档时用各档用量，不再叠加写入总数。
+   - 合成验算：同一请求有 1,024 普通输入、3,072 缓存读取、512 输出（含 128 reasoning），没有缓存写入。假设三档单价为 4、1、8 美元/百万 token，下列两个计数口径应给出相同的微美元金额（非实际报价）：
+
+     ```pycon
+     >>> total_input, cached, output = 4096, 3072, 512
+     >>> (total_input - cached) * 4 + cached * 1 + output * 8
+     11264
+     >>> uncached, cache_read = 1024, 3072
+     >>> uncached * 4 + cache_read * 1 + output * 8
+     11264
+
+     ```
 2. **有效成本** = 总花费 ÷ 成功单位数。失败、重试、规格不合格（见 eval-quality 的 fail-closed）都算进分子，不算进分母。
 3. **订阅 / 席位** → 摊销到单位：`月费 ÷ 该席位在配额内实测能完成的成功单位数`，同时给出“轻度用户（P25 用量）/ 重度用户（P90 用量）”两个点，因为订阅制对轻重用户的单位成本差别很大。
 4. **按秒 vs 按 token vs 按次**：都先换成单位任务成本；再按负载档位画一条“成本-负载曲线”，找交叉点（例如“音频短于 4 分钟时 A 便宜，长于 4 分钟时 B 便宜”）。交叉点比单一排名更有用。
