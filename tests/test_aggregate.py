@@ -317,3 +317,17 @@ def test_optional_utf8_signature_preserves_markdown_and_summary(tmp_path, signed
     assert result.returncode == 0, result.stderr
     assert result.stdout == baseline.stdout
     assert summary.read_bytes() == expected
+
+
+@pytest.mark.parametrize("name", ["", "  ", "\t", "\u3000"])
+def test_unpinned_blank_grader_cannot_change_denominator(tmp_path, name):
+    labels = {"with": "X", "without": "Y"}
+    x = {"grades": {"cited": {"pass": False}, name: {"pass": True}}, "useful": 3}
+    y = {"grades": {"cited": {"pass": True}, name: {"pass": False}}, "useful": 4}
+    summary = tmp_path / "summary.json"
+    summary.write_text("previous", encoding="utf-8")
+    result = run_eval(tmp_path, labels, x, y)
+    assert result.returncode == 1
+    assert result.stderr.strip() == "demo: X grader IDs must not be blank"
+    assert not result.stdout
+    assert summary.read_text(encoding="utf-8") == "previous"

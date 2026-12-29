@@ -36,6 +36,8 @@ def checked_pair(case, labels, grades):
         if not isinstance(marks, dict) or not marks:
             sys.exit(f"{case}: expected nonempty grades for {label}")
         for name, mark in marks.items():
+            if not name.strip():
+                sys.exit(f"{case}: {label} grader IDs must not be blank")
             if not isinstance(mark, dict) or not isinstance(mark.get("pass"), bool):
                 sys.exit(f"{case}: {label} grader {name} needs a boolean pass")
         useful = result.get("useful")
