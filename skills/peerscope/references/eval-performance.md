@@ -26,7 +26,14 @@
 ## 2. 执行
 
 - 用脚本跑，不手工计时。原始结果逐条写入 `eval/perf/raw/<product>/<scenario>-<load>-c<conc>-r<round>.json`，字段：`{product, version, scenario, load, concurrency, round, samples_ms:[…], errors, rss_mb, cpu_pct, started_at}`。
-- 汇总：`python3 scripts/bench_summary.py eval/perf/raw/ > eval/perf/SUMMARY.md`，输出每格的 p50/p95/p99、轮间变异系数、相对我方的倍数。
+- 汇总：在本轮的 `rounds/<r>/` 目录运行。将 `PEERSCOPE_SKILL` 设为包含 `SKILL.md` 的技能目录绝对路径，将 `BASELINE_PRODUCT` 设为协议中记录的我方 `product` 原值（含空格时也要一致）。
+
+  ```sh
+  python3 "${PEERSCOPE_SKILL:?}/scripts/bench_summary.py" eval/perf/raw/ --baseline "${BASELINE_PRODUCT:?}" > eval/perf/SUMMARY.md
+  ```
+
+  表尾 `p50 vs <我方>` 是本行 p50 除以同场景、负载和并发的我方 p50；例如 `2.00x` 表示延迟是我方的两倍。缺少可比数据或我方 p50 为零时显示 `-`。
+
 - 轮间变异系数超过 10% 的格子要标“不稳定”，排查后重跑。
 - 命令行工具优先用 `hyperfine`，网页用 Lighthouse 或 Playwright 计时，HTTP 服务用 `oha`、`wrk`、`k6` 等压测工具。
 - 需要计算吞吐或 token/s 时，先找原始数据（日志、JSON），并写清口径，比如“生成速度”和“含工具等待”是两回事。
