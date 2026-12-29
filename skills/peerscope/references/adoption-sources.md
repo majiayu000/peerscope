@@ -10,7 +10,7 @@
 
 1. **第三方仓库的 GitHub stargazer 列表现在拿不到了。** `gh api repos/BurntSushi/ripgrep/stargazers` 返回 404，匿名请求返回 401。GraphQL 的 `stargazers{totalCount}` 对第三方仓库返回 0。同样的调用对自己拥有的仓库正常，能拿到 `starred_at`。`subscribers` 列表也是 404。推断：GitHub 把这两个列表收紧到只对仓库有权限者开放。这是从现象推出来的，我没找到官方公告。**结论：不要再自己翻 stargazers 来重建 star 曲线。** star 总数用 `stargazers_count` / `stargazerCount` 取，仍然准确。
 2. **OSS Insight 基于事件的数据已经降级。** 它自己的 `data_quality` 字段写明：事件捕获量只剩基线的约 0.3%，`/v1/trends/repos` 从 2026-03-01 起返回空（`unavailable_since`）。stargazers/history 被标记为 `degraded`，只能当下界看。实测 ollama 截至 2026-10-01 的累计值是 150,902，而真实值是 182,218。它的总量端点 `/gh/repos/{owner}/{repo}/` 仍然准确。
-3. **npm range 查询有两个问题。** 一是会静默截断到最近 18 个月：请求 `2020-01-01:2026-10-01`，实际返回从 2025-04-01 开始。二是日序列里有整天为 0 的空洞：react 在 2026-09-07、09-08、09-15 都是 0，这是数据缺失，不是真实值。所以算周均或月均时要剔除 0 值日，或者改用 `point/last-week`。
+3. **npm range 的时间范围和零值要分开核对。** 本次请求 `2020-01-01:2026-10-01`，返回序列从 2025-04-01 开始；先核对实际覆盖的日期。react 在 2026-09-07、09-08、09-15 返回了 0；单凭一个 0 不能判断是无人下载还是源数据异常。算日均时保留已报告的零值，如 `[0, 0, 3, 1]` 的日均是 `4/4 = 1`。缺日期或有独立证据确认缺报时，标为缺失并写明覆盖天数；只报已观测日均，不冒充完整周期。全期缺失时不报均值。
 
 ## 1. 主表
 
@@ -19,7 +19,7 @@
 | 指标 | 来源 | 具体命令 / URL 模板 | 需要认证? | 已验证可用? | 坑 / 口径注意 |
 |---|---|---|---|---|---|
 | npm 周/月下载 | npm downloads API | `https://api.npmjs.org/downloads/point/{last-day\|last-week\|last-month}/{pkg}`；批量：`.../point/last-week/react,vue`；scoped 包直接写 `@scope/name` | 否 | 已验证（react 周 222,767,611；@anthropic-ai/sdk 周 52,856,837） | 包含 CI、镜像、依赖传递，不等于用户数。批量查询不支持 scoped 包，这是 npm 文档的说法，scoped 包要逐个查 |
-| npm 日序列 | 同上 | `https://api.npmjs.org/downloads/range/{last-month\|YYYY-MM-DD:YYYY-MM-DD}/{pkg}` | 否 | 已验证 | 最多 18 个月且静默截断；有 0 值空洞（见 §0） |
+| npm 日序列 | 同上 | `https://api.npmjs.org/downloads/range/{last-month\|YYYY-MM-DD:YYYY-MM-DD}/{pkg}` | 否 | 已验证 | 核对实际日期覆盖；区分返回 0、缺日期和已确认缺报（见 §0） |
 | npm 分版本下载 | 同上 | `https://api.npmjs.org/versions/{pkg}/last-week` | 否 | 已验证 | 可以看新版本的迁移速度 |
 | npm 元数据 | registry | `https://registry.npmjs.org/{pkg}/latest`，或不带 `/latest` 取全量（含 `time`，可算发版频率） | 否 | 已验证 | 全量文档可能有几 MB |
 | PyPI 下载 | pypistats.org | `https://pypistats.org/api/packages/{pkg}/recent` → last_day/week/month；`.../overall?mirrors=false` → 180 天日序列；另有 `/python_major`、`/system` | 否 | 已验证（requests 月 1,186,076,091） | 只保留 180 天；默认包含镜像，要加 `mirrors=false`；限流较严，批量请求之间要 sleep |
