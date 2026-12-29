@@ -54,9 +54,10 @@ JARGON = re.compile(
 EVIDENCE_CODE = re.compile(r"(?<![A-Za-z0-9])[ED][0-5](?![0-9A-Za-z])")
 LEGEND = re.compile(r"图例|证据等级[:：]")
 MD_LINK = re.compile(r"\[[^\]]*\]\(([^)]*)\)")
-# Match only local file URIs and known workspace directories, not public URL paths.
+# Match local destinations only at the start; public URLs may contain identical path components.
 WORKSPACE_LINK_TARGET = re.compile(
-    r"(?i:file:)|(?:\.\.?/)*(?:evidence|reviews|rounds|eval|competitors)/"
+    rf"(?i:file:)|{LOCAL_PATH.pattern}|{DRIVE_PATH.pattern}|"
+    r"(?:\.\.?/)*(?:evidence|reviews|rounds|eval|competitors)/"
 )
 INLINE_CODE = re.compile(r"`[^`]*`")
 # Mask whole HTTP destinations before MD_LINK can truncate them at an inner ')'.
