@@ -1,4 +1,5 @@
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -42,6 +43,9 @@ def test_rebuild_never_reuses_a_stale_result(tmp_path):
     src.write_bytes(b"older")
     old, = build(tmp_path, [src.name])
     src.write_bytes(b"newer")
+    # Metadata can stay identical when an asset is replaced; only the bytes changed.
+    copied = old.stat()
+    os.utime(src, ns=(copied.st_atime_ns, copied.st_mtime_ns))
     new, = build(tmp_path, [src.name])
     assert new.read_bytes() == b"newer"
     assert old.read_bytes() == b"older"
