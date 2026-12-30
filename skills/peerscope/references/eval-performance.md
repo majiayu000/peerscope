@@ -29,8 +29,18 @@
 - 汇总：在本轮的 `rounds/<r>/` 目录运行。将 `PEERSCOPE_SKILL` 设为包含 `SKILL.md` 的技能目录绝对路径，将 `BASELINE_PRODUCT` 设为协议中记录的我方 `product` 原值（含空格时也要一致）。
 
   ```sh
-  python3 "${PEERSCOPE_SKILL:?}/scripts/bench_summary.py" eval/perf/raw/ --baseline "${BASELINE_PRODUCT:?}" > eval/perf/SUMMARY.md
+  (
+    report=eval/perf/SUMMARY.md
+    tmp=$(mktemp "${report}.XXXXXX") || exit 1
+    trap 'rm -f "$tmp"' 0
+    trap 'exit 1' HUP INT TERM
+    python3 "${PEERSCOPE_SKILL:?}/scripts/bench_summary.py" eval/perf/raw/ --baseline "${BASELINE_PRODUCT:?}" > "$tmp" || exit 1
+    [ ! -d "$report" ] || { echo "$report: expected a file" >&2; exit 1; }
+    mv -f "$tmp" "$report"
+  )
   ```
+
+  只有汇总成功后才替换上一份 `SUMMARY.md`；命令失败时先修原始记录或配置，不要把旧表当成本轮结果。新表使用临时文件的私有权限，需要共享时再设置读取权限。
 
   表尾 `p50 vs <我方>` 是本行 p50 除以同场景、负载和并发的我方 p50；例如 `2.00x` 表示延迟是我方的两倍。缺少可比数据或我方 p50 为零时显示 `-`。
 
