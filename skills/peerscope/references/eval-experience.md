@@ -29,7 +29,8 @@
 用真实浏览器或 computer use 自己走查。规则：
 
 - 用**带登录态的真实浏览器**。临时 profile 拿不到登录态时，不能把它判成“环境阻断”。真实浏览器后端连不上要立刻告诉用户，不能空转。
-- 每一步记一条 trace：`{step, action, target, observation, screenshot}`，存到 `eval/experience/<product>/trace.jsonl`。
+- 每个 case 的每次独立走查单独保存到 `eval/experience/<product>/<persona>/<scenario>/<run-id>/trace.jsonl`。产品、persona、场景用协议内稳定的匿名 ID；新一轮用未占用的 run-id，不覆盖或混写旧记录。
+- 每一步追加一条 trace：`{step, action, target, observation, screenshot}`。截图放在同次走查目录里，横向对照表链接到该次 trace 和对应步骤。
 - 有录屏时按秒抽关键帧，配一张状态时间表（时间点、界面状态、触发动作）。
 - 必须真的走一遍核心流程（发消息、导入真实文件、完成导出）。只看首页截图不算走查。
 - 覆盖失败态、空态、刷新后的状态、动效。
