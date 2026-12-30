@@ -1,6 +1,6 @@
 # 复用的 skill 与降级方案
 
-peerscope 只负责编排，下表里的 skill 存在就调用，不存在就按“降级”一列自己做。运行时先用 `for dir in ~/.claude/skills ~/.codex/skills ~/.agents/skills; do [ -d "$dir" ] || continue; ls -1 "$dir" || exit 1; done` 确认哪些可用，再把结果写进 `state.json.available_skills`。
+peerscope 只负责编排，下表里的 skill 存在就调用，不存在就按“降级”一列自己做。运行时先用 `for dir in ~/.claude/skills ~/.codex/skills ~/.agents/skills; do [ -d "$dir" ] || continue; [ -r "$dir" ] && [ -x "$dir" ] || { printf 'Cannot list %s\n' "$dir" >&2; exit 1; }; for skill in "$dir"/*; do [ -f "$skill/SKILL.md" ] && [ -r "$skill/SKILL.md" ] || continue; printf '%s\n' "${skill##*/}"; done; done` 确认哪些可用（只列出含可读 `SKILL.md` 的直接子目录，含有效的目录符号链接），再把结果写进 `state.json.available_skills`。
 
 | 用途 | skill | 在 peerscope 里的位置 | 降级 |
 |---|---|---|---|
