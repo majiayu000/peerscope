@@ -19,7 +19,11 @@
 - 官网改版：`https://web.archive.org/cdx/search/cdx?url=<domain>/pricing&output=json&from=2025&collapse=timestamp:6`，再抓对应快照做 diff。
 - 其他平台：只记首发帖、互动最高的 3 条和 KOL 帖。查询方式见 [voc-sources.md](voc-sources.md)。
 
-**G3 叠图**。把曲线和事件放到同一条时间轴上，存为 `evidence/growth-timeline.csv`，字段是 `date, metric, value, event, event_url, event_engagement`。
+**G3 叠图**。把各产品的曲线和事件存为 `evidence/growth-timeline.csv`，表头为 `product_id, at, kind, metric, value, event, event_url, event_engagement`。每条记录都带同一轮内稳定的产品标识；否则交换两家产品的增长曲线后，原始 CSV 仍可能完全相同。
+
+- `kind=metric`：每个产品、每个观测时点和指标各一行；事件列留空。`at` 保留来源精度：有时刻就保留时区，只有日期就保留日期，不补成午夜。
+- `kind=event`：每个事件单独一行，填写事件时间、名称和来源 URL，指标列留空；互动数缺失记 NA，观察到的零保留为 0。同一时点有两个事件就写两行，不把同一个指标观测复制到每一行。
+- 画图时先按产品和指标分组，再叠加该产品的事件。旧文件若无产品或时间信息，只能从原证据补录；无法核实就留作覆盖缺口。
 
 **G4 话术拆解**。我方和每个竞品放在同一张表里。只抄首屏原文，不改写。
 
