@@ -114,7 +114,7 @@ def scan_line(line: str, has_legend: bool = True) -> list[str]:
     return hits
 
 
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
 QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
 LINE_BREAK = re.compile(r"\r\n|[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
 
@@ -144,7 +144,8 @@ def prose_lines(text: str):
         # A fence cannot continue outside its containing block quote.
         if fence is not None and depth < fence_depth:
             fence = None
-        match = FENCE.match(line[pos:])
+        # Match at the quote content offset without copying the rest of the line.
+        match = FENCE.match(line, pos)
         if fence is not None:
             if (depth == fence_depth and match and match[1].startswith(fence)
                     and not match[2].strip(" \t")):
