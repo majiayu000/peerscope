@@ -347,7 +347,11 @@ def main() -> int:
                 rows = [row(kind, name, "error", f"{f}: {exc}", "-", "")]
                 failed += 1
         for r in rows:
-            print(json.dumps(r, ensure_ascii=False))
+            try:
+                print(json.dumps(r, ensure_ascii=False))
+            except UnicodeEncodeError:
+                # Preserve valid JSONL and continue on narrow terminal streams.
+                print(json.dumps(r))
     return 1 if failed == len(a.targets) else 0
 
 
