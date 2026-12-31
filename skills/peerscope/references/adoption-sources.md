@@ -63,9 +63,9 @@
 | Star 历史曲线 | OSS Insight | `https://api.ossinsight.io/v1/repos/{o}/{r}/stargazers/history/?per=month` | 否 | 部分（降级，只能当下界） | 用之前先读响应里的 `data_quality`。另有 `/stargazers/countries/`、`/organizations/`、`/issue_creators/`、`/pull_request_creators/history/` |
 | 准确总量 | OSS Insight | `https://api.ossinsight.io/gh/repos/{o}/{r}/` | 否 | 已验证 | 等同于 GitHub repo 对象的代理 |
 | Star 增速（替代方案） | 自建快照 | 每次运行把 `stargazers_count` 带上日期写进 assets/ 或证据目录，下次运行时做差 | — | — | 现在唯一可靠的增速口径；第一轮只能拿到总量 |
-| 周 commit 趋势 | GitHub stats | `gh api repos/{o}/{r}/stats/commit_activity --jq '.[-12:]|map(.total)'` | 是 | 已验证 | 第一次请求可能返回 202，表示正在计算，要重试；只覆盖默认分支 |
+| 周 commit 趋势 | GitHub stats | [周 commit 趋势命令](#weekly-commits) | 是 | 已验证 | 第一次请求可能返回 202，表示正在计算，要重试；只覆盖默认分支 |
 | 贡献者集中度 / bus factor | GitHub contributors | `gh api 'repos/{o}/{r}/contributors?per_page=100' --paginate --jq '.[].contributions'`，排序后累加，统计累计达到 50% 时用了几个人 | 是 | 已验证（ollama：451 人，50% 阈值 = 3 人） | 列表最多 500 人；按 commit 数计，忽略 review 和 issue。`stats/contributors` 只返回前 100 人。CHAOSS 对应的指标是 Contributor Absence Factor（原名 Bus Factor）和 Elephant Factor（按组织算） |
-| 发版频率 / 资产下载 | GitHub releases | `gh api 'repos/{o}/{r}/releases?per_page=30' --jq '.[]|[.tag_name,.published_at,(.assets|map(.download_count)|add)]|@tsv'` | 推荐认证 | 已验证（ollama v0.34.4 资产下载 2,400,838） | 资产下载数是二进制分发产品（CLI/桌面）最接近“安装量”的公开口径；要排除 rc/pre-release |
+| 发版频率 / 资产下载 | GitHub releases | [发版频率 / 资产下载命令](#release-downloads) | 推荐认证 | 已验证（ollama v0.34.4 资产下载 2,400,838） | 资产下载数是二进制分发产品（CLI/桌面）最接近“安装量”的公开口径；要排除 rc/pre-release |
 | Issue 健康度 | GitHub search | `gh api 'search/issues?q=repo:{o}/{r}+is:issue+created:>YYYY-MM-DD' --jq .total_count`；闭合时长和首次响应时间交给 skill 现有的 `scripts/issue_stats.py` | 是 | 已验证（ollama 近 30 天新开 issue 189） | search 每分钟 30 次；单次结果上限 1000 条 |
 | 流量 / clone | GitHub traffic | `repos/{o}/{r}/traffic/views` | 需要 push 权限 | 失败（403） | 只能看自己的仓库 |
 | 安全实践分 | OpenSSF Scorecard | `https://api.securityscorecards.dev/projects/github.com/{o}/{r}` → `score` 和 `checks[]`（Maintained、Code-Review、Signed-Releases…） | 否 | 已验证（react 7.3，日期 2026-10-05） | 只覆盖已被扫描的仓库，未覆盖的返回 404；`Maintained` 这一项可以当活跃度的旁证 |
@@ -92,7 +92,7 @@
 
 | 来源 | 查询方式 | 已验证? | 备注 |
 |---|---|---|---|
-| GitHub topic / 关键词搜索 | `gh api 'search/repositories?q=topic:{t}+stars:>500&sort=stars&per_page=50' --jq '.items[]|[.full_name,.stargazers_count,.pushed_at,.description]|@tsv'`；`q="{X} alternative"+in:description,readme` | 已验证（`topic:llm-inference stars:>1000` 共 64 个；"ollama alternative" 445 个） | 单次结果上限 1000；要用 `pushed:>` 过滤掉已经停更的项目 |
+| GitHub topic / 关键词搜索 | [GitHub topic / 关键词搜索命令](#repository-search)；`q="{X} alternative"+in:description,readme` | 已验证（`topic:llm-inference stars:>1000` 共 64 个；"ollama alternative" 445 个） | 单次结果上限 1000；要用 `pushed:>` 过滤掉已经停更的项目 |
 | awesome-* 列表 | `gh api 'search/repositories?q=topic:awesome+{kw}&sort=stars'`，再读 raw README：`https://raw.githubusercontent.com/{o}/{r}/HEAD/README.md` 并提取 GitHub 链接 | 已验证 | 质量参差，要按 star 数和更新时间排序 |
 | ecosyste.ms 关键词 | `https://packages.ecosyste.ms/api/v1/keywords/{kw}`（未单独验证）；或者先查包，再看 `keywords_array` | 部分 | 跨注册表 |
 | HF Hub | `/api/models?search=`、`/api/spaces?search=` | 已验证 | 适用于模型类产品 |
@@ -103,6 +103,24 @@
 | Product Hunt 类目 | `https://www.producthunt.com/categories/{slug}` | 未单独验证（产品页能直接 curl） | 能抓到的话就 grep 产品 slug |
 | 应用商店 | iTunes search API | 已验证 | 移动端品类 |
 | 通用搜索 | WebSearch：`"{X} alternative"`、`"{X} vs"`、`best {category} 2026`、`site:reddit.com {X} alternative` | — | 交给 skill 已有的搜索 lane |
+
+#### Weekly commits
+
+```sh
+gh api repos/{o}/{r}/stats/commit_activity --jq '.[-12:]|map(.total)'
+```
+
+#### Release downloads
+
+```sh
+gh api 'repos/{o}/{r}/releases?per_page=30' --jq '.[]|[.tag_name,.published_at,(.assets|map(.download_count)|add)]|@tsv'
+```
+
+#### Repository search
+
+```sh
+gh api 'search/repositories?q=topic:{t}+stars:>500&sort=stars&per_page=50' --jq '.items[]|[.full_name,.stargazers_count,.pushed_at,.description]|@tsv'
+```
 
 ## 2. 竞品发现 SOP（目标 ≥10 个候选，每个都带类别标签）
 
