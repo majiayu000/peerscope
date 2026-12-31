@@ -2,10 +2,29 @@
 
 用例和打分规则与 `claude plugin eval` 相同（`evals/cases/`）。由会话主线程编排子 agent 完成：
 
+先在待测仓库中运行下面的命令。把 `PEERSCOPE_RUN` 设为本轮已创建的空目录的绝对路径；命令导出当前提交里的完整 skill（不含评审规则），不受全局安装或未提交修改影响。命令失败就不派发；成功后把输出的绝对路径逐字交给 A 组，`treatment/commit.txt` 标明本轮实际测的是哪个提交。
+
+```sh
+(
+  set -eu
+  run=$(cd "${PEERSCOPE_RUN:?set PEERSCOPE_RUN}" && pwd -P)
+  cd "$(git rev-parse --show-toplevel)"
+  rev=$(git rev-parse --verify 'HEAD^{commit}')
+  snapshot="$run/treatment"
+  mkdir "$snapshot"
+  mkdir "$snapshot/skill"
+  git archive --format=tar --output="$snapshot/source.tar" "$rev:skills/peerscope"
+  tar -xf "$snapshot/source.tar" -C "$snapshot/skill"
+  test -f "$snapshot/skill/SKILL.md"
+  printf '%s\n' "$rev" > "$snapshot/commit.txt"
+  printf '%s\n' "$snapshot/skill/SKILL.md"
+)
+```
+
 1. **准备**：选用例（如 `accuracy-*` 或 `process-*`），在本次运行的新空目录建 `<run>/<case>/{A,B}`，不要沿用已有的 `REPORT.md`。
 2. **跑两组**（同一条消息里并行派出，后台运行）：
-   - A 组：“先读并严格按 `~/.claude/skills/peerscope/SKILL.md` 的流程做”，再附上 `prompt.md` 正文；
-   - B 组：“不要调用 Skill 工具，不要读 `~/.claude/skills/`”，再附上同样的 `prompt.md` 正文；
+   - A 组：“先读并严格按上一步输出路径指向的 `SKILL.md` 做；引用的脚本和资料都从该快照取”，再附上 `prompt.md` 正文；
+   - B 组：“不要调用 Skill 工具，不要读 `~/.claude/skills/` 或本轮的 `treatment/`”，再附上同样的 `prompt.md` 正文；
    - 两组都写明隔离规则：工作目录固定为各自的 A/B 目录；不读 `~/peerscope/`、本地仓库、`~/.claude/projects/` 记忆和本仓库 `evals/`；被分析仓库从 GitHub 新克隆；不派子 agent；对外请求不带用户身份。
    - 每组结束时，先记录该组目录里是否已有 `REPORT.md` 文件，作为 `report-exists` 的结果。只有返回文本时，保留原文供内容盲评，不补建 `REPORT.md`；若是环境禁止写入，注明限制。
 3. **查污染**：在每个子 agent 的运行记录里 grep `~/peerscope/` 和记忆文件名，确认没有读到。
