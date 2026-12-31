@@ -41,7 +41,7 @@
 ```json
 {"product":"", "version":"", "task_id":"upload", "fault":"upstream_429", "timing":"mid", "intensity":"retry_after=5",
  "round":1, "injected_at":"", "recovered_at":"",
- "outcome":"recovered|clean_fail|silent_wrong|hang|crash|data_loss|duplicate_side_effect",
+ "outcome":"recovered|clean_fail|degraded|silent_wrong|hang|crash|data_loss|duplicate_side_effect",
  "user_visible_error":"<原文>", "error_actionable":true,
  "data_integrity":"ok|lost|corrupt|duplicate", "side_effects":{"charges":1,"writes":1},
  "time_to_detect_ms":0, "time_to_recover_ms":0, "logs":"raw/<...>.log"}
@@ -57,7 +57,7 @@
 |---|---|
 | R4 恢复 | 自动恢复并完成任务，结果正确，无重复副作用 |
 | R3 干净失败 | 未完成，但明确报错、错误可操作（说清原因和下一步）、状态可重试、无副作用残留 |
-| R2 降级 | 部分完成或需人工干预，但数据未损坏 |
+| R2 降级 | 部分完成或需人工干预，但数据未损坏；原始记录的 `outcome` 填 `degraded` |
 | R1 挂起 | 无限等待 / 无超时 / 需要杀进程 |
 | R0 有害 | 静默给出错误结果、数据丢失或损坏、重复扣费或重复写入、崩溃后无法启动 |
 
