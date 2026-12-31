@@ -314,7 +314,10 @@ def main() -> int:
             continue
         try:
             rows = KINDS[kind](name)
-            if not rows:
+            # Adapters can emit one placeholder per requested metric.
+            # Preserve partial observations (including zero), but do not let an
+            # entirely unobserved response become the newest snapshot.
+            if not any(r["value"] is not None for r in rows):
                 raise ValueError("source returned no measurements")
         except Exception as e:  # report and continue with other targets
             rows = [row(kind, name, "error", f"{type(e).__name__}: {e}", "-", "")]
