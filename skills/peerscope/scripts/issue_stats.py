@@ -19,6 +19,8 @@ import sys
 
 # The source uses GitHub issue search; a single query exposes at most 1,000 rows.
 SEARCH_RESULT_CAP = 1000
+# gh issue list requests comments(first: 100) without paging that connection.
+LIST_COMMENT_CAP = 100
 
 
 def gh(args):
@@ -67,7 +69,13 @@ def main() -> int:
         opener = (i.get("author") or {}).get("login")
         if not opener:
             continue
-        first_reply = min((stamp for c in i.get("comments") or []
+        comments = i.get("comments") or []
+        # The list export does not report whether another comment page exists.
+        # Only saturated, sampled issues need the paginated issue-view export.
+        if len(comments) >= LIST_COMMENT_CAP:
+            comments = gh(["issue", "view", str(i["number"]), "-R", a.repo,
+                           "--json", "comments"])["comments"] or []
+        first_reply = min((stamp for c in comments
                    if (actor := (c.get("author") or {}).get("login"))
                    and actor.casefold() != opener.casefold()
                    and (stamp := ts(c.get("createdAt"))) is not None), default=None)

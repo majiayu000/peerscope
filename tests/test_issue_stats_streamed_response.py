@@ -35,7 +35,15 @@ def test_first_response_streams_qualifying_timestamps(monkeypatch, capsys):
         issue(3, [comment("AUTHOR", "2026-01-01T01:00:00Z")]),
         issue(4, [comment("other", None)]),
     ]
-    monkeypatch.setattr(mod, "gh", lambda args: issues)
+    def fixture(args):
+        if args[:2] == ["issue", "list"]:
+            return [{**row, "comments": row["comments"][:100]} for row in issues]
+        assert args[:2] == ["issue", "view"]
+        number = int(args[2])
+        assert args[3:] == ["-R", "example/repo", "--json", "comments"]
+        return {"comments": next(row["comments"] for row in issues if row["number"] == number)}
+
+    monkeypatch.setattr(mod, "gh", fixture)
     monkeypatch.setattr(sys, "argv", [str(SCRIPT), "example/repo"])
     # Count live parsed timestamps, not allocations by the interpreter or other tests.
     class TrackedStamp(mod.dt.datetime):
