@@ -35,28 +35,45 @@ def test_hn_exports_keep_unicode_under_ascii_locale(tmp_path):
     script = """
 import io, json, runpy, sys, urllib.request
 script, mode, dest = sys.argv[1:]
-title = 'caf\\u00e9'
+title = 'caf\\u00e9 \\u4e2d\\u6587'
 hit = {"objectID": "1", "title": title, "points": 1}
 thread = {"title": title, "children": [{"id": 2, "text": title}]}
 urllib.request.urlopen = lambda *_a, **_kw: io.StringIO(
     json.dumps({"hits": [hit]} if mode == "search" else thread)
 )
-sys.argv = [script, mode, dest, "1"]
+sys.argv = [script, mode, dest, "1", "2"]
 runpy.run_path(script, run_name="__main__")
 """
-    env = dict(os.environ, LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0",
-               PYTHONIOENCODING="utf-8")
-    for mode, dest, output in (
-        ("search", tmp_path / "search.json", tmp_path / "search.json"),
-        ("thread", tmp_path / "threads", tmp_path / "threads/hn_1.json"),
-    ):
-        result = subprocess.run(
-            [sys.executable, "-c", script, str(SCRIPT), mode, str(dest)],
-            env=env, capture_output=True, check=False,
-        )
-        assert result.returncode == 0, result.stderr.decode()
-        assert "café" in output.read_text(encoding="utf-8")
-        assert "café" in result.stdout.decode("utf-8")
+    env = dict(os.environ, LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+    archives = {}
+    for encoding in ("utf-8", "ascii", "cp1252"):
+        for mode, dest, outputs in (
+            ("search", tmp_path / f"search-{encoding}.json", [
+                tmp_path / f"search-{encoding}.json",
+            ]),
+            ("thread", tmp_path / f"threads-{encoding}", [
+                tmp_path / f"threads-{encoding}/hn_1.json",
+                tmp_path / f"threads-{encoding}/hn_2.json",
+            ]),
+        ):
+            result = subprocess.run(
+                [sys.executable, "-c", script, str(SCRIPT), mode, str(dest)],
+                env=dict(env, PYTHONIOENCODING=f"{encoding}:strict"),
+                capture_output=True, check=False,
+            )
+            assert result.returncode == 0, result.stderr.decode(encoding)
+            for output in outputs:
+                assert "café 中文" in output.read_text(encoding="utf-8")
+            serialized = [output.read_bytes() for output in outputs]
+            if encoding == "utf-8":
+                archives[mode] = serialized
+            else:
+                assert serialized == archives[mode]
+            expected = "café 中文".encode(encoding, "backslashreplace")
+            assert result.stdout.count(expected) == (2 if mode == "search" else 4)
+            assert b"https://news.ycombinator.com/item?id=1" in result.stdout
+            if mode == "thread":
+                assert b"## https://news.ycombinator.com/item?id=2" in result.stdout
 
 
 def test_thread_retains_comments_with_null_children(tmp_path, monkeypatch, capsys):
