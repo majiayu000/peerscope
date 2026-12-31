@@ -28,4 +28,18 @@ jobs:
       - name: unit tests
         run: python -m pytest -q tests
       - name: JSON files are valid
-        run: python -c "import json,glob;[json.load(open(p, encoding='utf-8')) for p in ['.claude-plugin/plugin.json', *glob.glob('**/*.json', recursive=True)]];print('ok')"
+        shell: python
+        run: |
+          import glob
+          import json
+
+          def reject_constant(token):
+              raise ValueError(f"invalid JSON constant: {token}")
+
+          for path in [".claude-plugin/plugin.json", *glob.glob("**/*.json", recursive=True)]:
+              try:
+                  with open(path, encoding="utf-8") as source:
+                      json.load(source, parse_constant=reject_constant)
+              except ValueError as error:
+                  raise SystemExit(f"{path}: {error}")
+          print("ok")
