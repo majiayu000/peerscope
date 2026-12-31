@@ -90,12 +90,15 @@ def read_eval_json(path):
 
 def main(run):
     run = pathlib.Path(run).expanduser()
-    key = read_eval_json(run / "blind-key.json")
+    input_paths = [run / "blind-key.json"]
+    key = read_eval_json(input_paths[0])
     if not isinstance(key, dict) or not key:
         sys.exit("blind-key.json: expected at least one case")
     rows, tot = [], {"with": [0, 0, 0, 0], "without": [0, 0, 0, 0]}
     for case, labels in key.items():
-        g = read_eval_json(run / f"grade-{case}.json")
+        grade_path = run / f"grade-{case}.json"
+        g = read_eval_json(grade_path)
+        input_paths.append(grade_path)
         for arm, lab in checked_pair(case, labels, g).items():
             r = g[lab]
             passed = [k for k, v in r["grades"].items() if v["pass"]]
@@ -114,6 +117,10 @@ def main(run):
         else:
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 sys.exit("summary.json: expected a regular, single-link output file")
+            # An ordinary output alias must not destroy a just-consumed input.
+            for input_path in input_paths:
+                if target.samefile(input_path):
+                    sys.exit(f"summary.json: output aliases evaluation input {input_path.name}")
             with target.open("ab"):  # Verify write permission without truncating.
                 pass
             mode = info.st_mode & 0o777
