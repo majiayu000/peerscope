@@ -122,6 +122,13 @@ for _name, _prompt in HELDOUT.items():
 
 
 def main():
+    # The evaluator discovers prompt.md on disk, including cases retired from CASES.
+    if ROOT.is_dir():
+        stale = sorted(p.name for p in ROOT.iterdir()
+                       if p.name not in CASES and (p / "prompt.md").is_file())
+        if stale:
+            sys.exit("Unlisted eval cases: " + ", ".join(map(ascii, stale))
+                     + ". Move these directories out of cases/ or restore their definitions before regenerating.")
     for name, c in CASES.items():
         d = ROOT / name
         if d.exists():
