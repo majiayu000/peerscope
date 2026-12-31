@@ -178,20 +178,21 @@ def md_to_html(md: str, link_dir: str = "") -> str:
             i += 1
             continue
         if ln.strip().startswith("|"):
-            rows = []
+            head = table_cells(ln)
+            i += 1
+            out.append('<div class="tw"><table><thead><tr>' + "".join(f"<th>{inline(c.strip(), link_dir)}</th>" for c in head) + "</tr></thead><tbody>")
+            first = True
+            # Parse and render one body row at a time. Only the immediate
+            # successor to the header can define alignment.
             while i < len(lines) and lines[i].strip().startswith("|"):
-                rows.append(table_cells(lines[i]))
+                r = table_cells(lines[i])
                 i += 1
-            if rows:
-                head, body = rows[0], rows[1:]
-                # Only the row immediately below the header can define alignment.
-                if (body and len(body[0]) == len(head)
-                        and all(re.fullmatch(r"\s*:?-{3,}:?\s*", c) for c in body[0])):
-                    body = body[1:]
-                out.append('<div class="tw"><table><thead><tr>' + "".join(f"<th>{inline(c.strip(), link_dir)}</th>" for c in head) + "</tr></thead><tbody>")
-                for r in body:
+                alignment = (first and len(r) == len(head)
+                             and all(re.fullmatch(r"\s*:?-{3,}:?\s*", c) for c in r))
+                first = False
+                if not alignment:
                     out.append("<tr>" + "".join(f"<td>{inline(c.strip(), link_dir)}</td>" for c in r) + "</tr>")
-                out.append("</tbody></table></div>")
+            out.append("</tbody></table></div>")
             continue
         if re.match(r"^\s*[-*]\s+", ln):
             out.append("<ul>")
